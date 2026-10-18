@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\ArmGateway\Models\ArmConfig.cs" Link="Models\ArmConfig.cs" />
+    <Compile Include="..\ArmGateway\Models\ArmCommand.cs" Link="Models\ArmCommand.cs" />
+    <Compile Include="..\ArmGateway\Models\SyncedCommand.cs" Link="Models\SyncedCommand.cs" />
+    <Compile Include="..\ArmGateway\Models\ActionConfig.cs" Link="Models\ActionConfig.cs" />
+    <Compile Include="..\ArmGateway\Models\ExternalTriggerConfig.cs" Link="Models\ExternalTriggerConfig.cs" />
+    <Compile Include="..\ArmGateway\Models\AppSettings.cs" Link="Models\AppSettings.cs" />
+    <Compile Include="..\ArmGateway\Models\AppConfig.cs" Link="Models\AppConfig.cs" />
+    <Compile Include="..\ArmGateway\Models\LogEntry.cs" Link="Models\LogEntry.cs" />
+    <Compile Include="..\ArmGateway\Models\HeartbeatConfig.cs" Link="Models\HeartbeatConfig.cs" />
+    <Compile Include="..\ArmGateway\Models\ArmLibrary\ProtocolKind.cs" Link="Models\ArmLibrary\ProtocolKind.cs" />
+    <Compile Include="..\ArmGateway\Models\ArmLibrary\ArmCommandParameter.cs" Link="Models\ArmLibrary\ArmCommandParameter.cs" />
+    <Compile Include="..\ArmGateway\Models\ArmLibrary\ArmCommandTemplate.cs" Link="Models\ArmLibrary\ArmCommandTemplate.cs" />
+    <Compile Include="..\ArmGateway\Models\ArmLibrary\ArmBrand.cs" Link="Models\ArmLibrary\ArmBrand.cs" />
+    <Compile Include="..\ArmGateway\Services\ModbusCodec.cs" Link="Services\ModbusCodec.cs" />
+    <Compile Include="..\ArmGateway\Services\LogService.cs" Link="Services\LogService.cs" />
+    <Compile Include="..\ArmGateway\Services\ArmConnection.cs" Link="Services\ArmConnection.cs" />
+    <Compile Include="..\ArmGateway\Services\ArmConnectionManager.cs" Link="Services\ArmConnectionManager.cs" />
+    <Compile Include="..\ArmGateway\Services\HeartbeatService.cs" Link="Services\HeartbeatService.cs" />
+    <Compile Include="..\ArmGateway\Services\CommandDispatcher.cs" Link="Services\CommandDispatcher.cs" />
+    <Compile Include="..\ArmGateway\Services\ActionExecutor.cs" Link="Services\ActionExecutor.cs" />
+    <Compile Include="..\ArmGateway\Services\Protocols\TemplateRenderer.cs" Link="Services\Protocols\TemplateRenderer.cs" />
+    <Compile Include="..\ArmGateway\Services\Protocols\IProtocolEncoder.cs" Link="Services\Protocols\IProtocolEncoder.cs" />
+    <Compile Include="..\ArmGateway\Services\StartupService.cs" Link="Services\StartupService.cs" />
+    <Compile Include="..\ArmSimulator\Models\ClientConnection.cs" Link="Simulator\Models\ClientConnection.cs" />
+    <Compile Include="..\ArmSimulator\Models\IncomingLog.cs" Link="Simulator\Models\IncomingLog.cs" />
+    <Compile Include="..\ArmSimulator\Models\AutoReplyRule.cs" Link="Simulator\Models\AutoReplyRule.cs" />
+    <Compile Include="..\ArmSimulator\Services\SimulatorServer.cs" Link="Simulator\Services\SimulatorServer.cs" />
+    <Compile Include="..\ArmSimulator\Services\AutoReplyEngine.cs" Link="Simulator\Services\AutoReplyEngine.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+</Project>

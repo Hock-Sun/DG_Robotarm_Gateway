@@ -1,0 +1,351 @@
+<UserControl x:Class="ArmGateway.Views.ActionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:ArmGateway.ViewModels"
+             xmlns:model="clr-namespace:ArmGateway.Models"
+             mc:Ignorable="d"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             d:DataContext="{d:DesignInstance Type=vm:ActionsViewModel}"
+             Background="#0D1117"
+             Foreground="#E6EDF3">
+
+    <UserControl.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#0D1117" />
+            <Setter Property="Foreground" Value="#E6EDF3" />
+            <Setter Property="BorderBrush" Value="#30363D" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="CaretBrush" Value="#58A6FF" />
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="Foreground" Value="Black" />
+            <Setter Property="BorderBrush" Value="#30363D" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="Black" />
+                        <Setter Property="Background" Value="White" />
+                        <Setter Property="Padding" Value="8,4" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#E8F0FE" />
+                                <Setter Property="Foreground" Value="Black" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="#1F6FEB" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TextBlock" x:Key="LabelText">
+            <Setter Property="Foreground" Value="#8B949E" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 左：动作列表 -->
+        <Border Grid.Column="0" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Padding="12,10" Background="#010409" CornerRadius="6,6,0,0">
+                    <Grid>
+                        <TextBlock Text="🎬 动作列表" FontSize="15" FontWeight="Bold" Foreground="#E6EDF3" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="＋ 新增" Command="{Binding AddActionCommand}"
+                                    Width="64" Height="26" Margin="0,0,6,0"
+                                    Background="#238636" Foreground="White" BorderThickness="0" FontSize="12" Cursor="Hand" />
+                            <Button Content="－ 删除" Command="{Binding RemoveActionCommand}"
+                                    Width="64" Height="26"
+                                    Background="#21262D" Foreground="#F85149" BorderBrush="#30363D" BorderThickness="1" FontSize="12" Cursor="Hand" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <ListBox Grid.Row="1"
+                         ItemsSource="{Binding Actions}"
+                         SelectedItem="{Binding Selected}"
+                         Background="Transparent" BorderThickness="0">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="12,8" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#1C2128" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#1A2333" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="#E6EDF3" />
+                                <TextBlock Margin="0,2,0,0" FontSize="11" Foreground="#8B949E">
+                                    <Run Text="机械臂指令 × 1 · 联动 × " />
+                                    <Run Text="{Binding SyncedCommands.Count, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <Border Grid.Row="2" Padding="12,10" Background="#010409" BorderBrush="#21262D" BorderThickness="0,1,0,0">
+                    <Button Content="▶ 测试触发" Command="{Binding ExecuteCommand}"
+                            Height="32" Background="#1F6FEB" Foreground="White" BorderThickness="0"
+                            FontSize="13" FontWeight="SemiBold" Cursor="Hand" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 右：动作编辑 -->
+        <Border Grid.Column="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6">
+            <Grid DataContext="{Binding Selected}">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Padding="14,12" Background="#010409" CornerRadius="6,6,0,0">
+                    <Grid>
+                        <TextBlock Text="⚙ 动作配置 - " FontSize="15" FontWeight="Bold" Foreground="#E6EDF3" VerticalAlignment="Center">
+                            <Run Text="⚙ 动作配置 - " />
+                            <Run Text="{Binding Name, Mode=OneWay}" />
+                        </TextBlock>
+                    </Grid>
+                </Border>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="14">
+                        <!-- 基础信息 -->
+                        <TextBlock Text="名称" Style="{StaticResource LabelText}" />
+                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Text="目标机械臂" Style="{StaticResource LabelText}" Margin="0,14,0,4" />
+                        <ComboBox ItemsSource="{Binding DataContext.AvailableArms, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  SelectedValuePath="Id"
+                                  SelectedValue="{Binding ArmId}"
+                                  DisplayMemberPath="Name"
+                                  Width="280" HorizontalAlignment="Left" />
+
+                        <TextBlock Text="备注" Style="{StaticResource LabelText}" Margin="0,14,0,4" />
+                        <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
+                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" />
+
+                        <!-- 机械臂指令 -->
+                        <Border Margin="0,18,0,0" Background="#0D1117" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="12">
+                            <StackPanel DataContext="{Binding ArmCommand}">
+                                <TextBlock Text="🦾 机械臂指令" FontSize="14" FontWeight="SemiBold" Foreground="#58A6FF" Margin="0,0,0,10" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="120" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                        <TextBlock Text="名称" Style="{StaticResource LabelText}" />
+                                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="格式" Style="{StaticResource LabelText}" />
+                                        <ComboBox SelectedItem="{Binding Format}">
+                                            <model:ArmCommandFormat>Json</model:ArmCommandFormat>
+                                            <model:ArmCommandFormat>ModbusTcp</model:ArmCommandFormat>
+                                            <model:ArmCommandFormat>ModbusRtu</model:ArmCommandFormat>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="负载 (HEX 用空格分隔；JSON 直接写 JSON)" Style="{StaticResource LabelText}" Margin="0,10,0,4" />
+                                <TextBox Text="{Binding Payload, UpdateSourceTrigger=PropertyChanged}"
+                                         AcceptsReturn="True" TextWrapping="Wrap"
+                                         FontFamily="Consolas" FontSize="12" MinHeight="50" />
+
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                        <TextBlock Text="等待回复毫秒 (0=不等)" Style="{StaticResource LabelText}" />
+                                        <TextBox Text="{Binding WaitReplyMs, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                        <TextBlock Text="期望回复匹配 (子串，留空=任意回复即成功)" Style="{StaticResource LabelText}" />
+                                        <TextBox Text="{Binding ExpectReplyPattern, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="备注" Style="{StaticResource LabelText}" Margin="0,10,0,4" />
+                                <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 联动指令列表 -->
+                        <Border Margin="0,14,0,0" Background="#0D1117" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="12,10,12,10">
+                                    <TextBlock Text="📡 联动指令 (UDP/TCP → 屏幕/视频播放器)" FontSize="14" FontWeight="SemiBold" Foreground="#A78BFA" VerticalAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="＋ 新增联动" Command="{Binding DataContext.AddSyncedCommandCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                Height="26" Padding="10,0"
+                                                Background="#238636" Foreground="White" BorderThickness="0" FontSize="12" Cursor="Hand" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <ItemsControl Grid.Row="1" ItemsSource="{Binding SyncedCommands}" Margin="6,0,6,10">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type model:SyncedCommand}">
+                                            <Border Background="#161B22" BorderBrush="#21262D" BorderThickness="1" CornerRadius="4" Margin="4,4" Padding="10">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <Grid Grid.Row="0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E6EDF3" VerticalAlignment="Center" />
+                                                            <Border Background="#1A2333" Padding="6,2" CornerRadius="3" Margin="8,0,0,0">
+                                                                <TextBlock Text="{Binding Transport}" FontSize="11" Foreground="#58A6FF" />
+                                                            </Border>
+                                                            <Border Background="#1A1A2E" Padding="6,2" CornerRadius="3" Margin="6,0,0,0">
+                                                                <TextBlock Text="{Binding DataFormat}" FontSize="11" Foreground="#A78BFA" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Content="✕"
+                                                                Command="{Binding DataContext.RemoveSyncedCommandCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}"
+                                                                Width="24" Height="24"
+                                                                Background="Transparent" Foreground="#8B949E" BorderThickness="0" FontSize="12" Cursor="Hand" />
+                                                    </Grid>
+                                                    <Grid Grid.Row="1" Margin="0,8,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="100" />
+                                                            <ColumnDefinition Width="80" />
+                                                            <ColumnDefinition Width="80" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="Auto" />
+                                                            <RowDefinition Height="Auto" />
+                                                            <RowDefinition Height="Auto" />
+                                                        </Grid.RowDefinitions>
+
+                                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="名称" Style="{StaticResource LabelText}" />
+                                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="传输" Style="{StaticResource LabelText}" />
+                                                        <TextBlock Grid.Row="0" Grid.Column="2" Text="格式" Style="{StaticResource LabelText}" />
+                                                        <TextBlock Grid.Row="0" Grid.Column="3" Text="目标端口" Style="{StaticResource LabelText}" />
+
+                                                        <TextBox Grid.Row="1" Grid.Column="0" Margin="0,0,6,0"
+                                                                 Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                                                        <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,6,0"
+                                                                  SelectedItem="{Binding Transport}">
+                                                            <model:SyncedTransport>Udp</model:SyncedTransport>
+                                                            <model:SyncedTransport>Tcp</model:SyncedTransport>
+                                                        </ComboBox>
+                                                        <ComboBox Grid.Row="1" Grid.Column="2" Margin="0,0,6,0"
+                                                                  SelectedItem="{Binding DataFormat}">
+                                                            <model:SyncedDataFormat>Hex</model:SyncedDataFormat>
+                                                            <model:SyncedDataFormat>Json</model:SyncedDataFormat>
+                                                            <model:SyncedDataFormat>Utf8String</model:SyncedDataFormat>
+                                                            <model:SyncedDataFormat>Ascii</model:SyncedDataFormat>
+                                                        </ComboBox>
+                                                        <TextBox Grid.Row="1" Grid.Column="3"
+                                                                 Text="{Binding TargetPort, UpdateSourceTrigger=PropertyChanged}" />
+
+                                                        <Grid Grid.Row="2" Grid.ColumnSpan="4" Margin="0,10,0,0">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="80" />
+                                                                <ColumnDefinition Width="80" />
+                                                                <ColumnDefinition Width="100" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                                                <TextBlock Text="目标 IP" Style="{StaticResource LabelText}" />
+                                                                <TextBox Text="{Binding TargetIp, UpdateSourceTrigger=PropertyChanged}" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Margin="0,0,6,0">
+                                                                <TextBlock Text="发送前延时ms" Style="{StaticResource LabelText}" />
+                                                                <TextBox Text="{Binding DelayBeforeMs, UpdateSourceTrigger=PropertyChanged}" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="2" Margin="0,0,6,0">
+                                                                <TextBlock Text="发送后延时ms" Style="{StaticResource LabelText}" />
+                                                                <TextBox Text="{Binding DelayAfterMs, UpdateSourceTrigger=PropertyChanged}" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="3">
+                                                                <TextBlock Text="TCP 模式" Style="{StaticResource LabelText}" />
+                                                                <CheckBox IsChecked="{Binding CloseAfterSend}" Content="发送后关闭" Foreground="#E6EDF3" />
+                                                            </StackPanel>
+                                                        </Grid>
+
+                                                        <TextBlock Grid.Row="3" Grid.ColumnSpan="4" Text="负载" Style="{StaticResource LabelText}" Margin="0,10,0,4" />
+                                                        <TextBox Grid.Row="4" Grid.ColumnSpan="4"
+                                                                 Text="{Binding Payload, UpdateSourceTrigger=PropertyChanged}"
+                                                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                                                 FontFamily="Consolas" FontSize="12" MinHeight="40" />
+                                                    </Grid>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

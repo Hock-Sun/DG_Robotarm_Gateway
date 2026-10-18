@@ -1,0 +1,34 @@
+# .NET / VS 编译产物
+bin/
+obj/
+*.user
+*.suo
+*.userprefs
+.vs/
+.vscode/
+*.dll
+*.pdb
+*.exe
+*.exe.config
+*.cache
+*.tlog
+
+# 运行时数据（每个机器自己生成）
+data/
+*.log
+stderr.log
+stdout.log
+arm_err.log
+arm_out.log
+
+# 系统
+Thumbs.db
+.DS_Store
+$RECYCLE.BIN/
+*.swp
+*.swo
+*~
+
+# 临时
+*.tmp
+*.bak

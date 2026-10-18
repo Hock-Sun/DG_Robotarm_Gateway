@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>ArmSimulator</RootNamespace>
+    <AssemblyName>ArmSimulator</AssemblyName>
+
+    <!-- 版本与公司信息 -->
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <InformationalVersion>1.1.0</InformationalVersion>
+    <Product>机械臂模拟器</Product>
+    <Company>金泰集团</Company>
+    <Copyright>知识产权所有：金泰集团</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\ArmGateway\Services\ModbusCodec.cs" Link="Services\ModbusCodec.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+</Project>

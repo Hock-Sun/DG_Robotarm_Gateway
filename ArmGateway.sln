@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArmGateway", "ArmGateway\ArmGateway.csproj", "{F068D5B4-1C58-46D2-8A76-848CE8C89926}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmokeTest", "SmokeTest\SmokeTest.csproj", "{EB9C735D-1B8C-4CE0-810A-DA6E55DAA58D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArmSimulator", "ArmSimulator\ArmSimulator.csproj", "{DE376C13-0E0C-4100-BBEA-0D9ECFAD5724}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F068D5B4-1C58-46D2-8A76-848CE8C89926}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F068D5B4-1C58-46D2-8A76-848CE8C89926}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F068D5B4-1C58-46D2-8A76-848CE8C89926}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F068D5B4-1C58-46D2-8A76-848CE8C89926}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EB9C735D-1B8C-4CE0-810A-DA6E55DAA58D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EB9C735D-1B8C-4CE0-810A-DA6E55DAA58D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EB9C735D-1B8C-4CE0-810A-DA6E55DAA58D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EB9C735D-1B8C-4CE0-810A-DA6E55DAA58D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DE376C13-0E0C-4100-BBEA-0D9ECFAD5724}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DE376C13-0E0C-4100-BBEA-0D9ECFAD5724}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DE376C13-0E0C-4100-BBEA-0D9ECFAD5724}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DE376C13-0E0C-4100-BBEA-0D9ECFAD5724}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
