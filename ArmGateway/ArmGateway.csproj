@@ -12,10 +12,10 @@
     <LangVersion>latest</LangVersion>
 
     <!-- 版本与公司信息 -->
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
-    <InformationalVersion>1.1.0</InformationalVersion>
+    <Version>1.2.0</Version>
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <FileVersion>1.2.0.0</FileVersion>
+    <InformationalVersion>1.2.0</InformationalVersion>
     <Product>机械臂联动控制网关</Product>
     <Company>金泰集团</Company>
     <Copyright>知识产权所有：金泰集团</Copyright>

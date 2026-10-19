@@ -83,8 +83,8 @@ namespace ArmGateway.Services
                 cfg.ExternalTrigger.Mappings ??= new();
                 foreach (var act in cfg.Actions)
                 {
-                    act.SyncedCommands ??= new();
-                    act.ArmCommand ??= new();
+                    act.ArmSteps ??= new();
+                    MigrateActionsToSteps(act, _log);
                 }
 
                 _log.Success($"已加载配置：{_configPath}（机械臂 {cfg.Arms.Count} 个，动作 {cfg.Actions.Count} 个）");
@@ -94,6 +94,59 @@ namespace ArmGateway.Services
             {
                 _log.Error($"加载配置失败，使用默认配置：{ex.Message}");
                 return new AppConfig();
+            }
+        }
+
+        /// <summary>
+        /// v1.1 → v1.2 动作模型迁移：老 ArmCommand + SyncedCommands → ArmSteps + VideoCommand
+        /// 已迁移过（ArmSteps 非空）的跳过。log 可为 null（测试场景）。
+        /// </summary>
+        public static void MigrateActionsToSteps(ActionConfig act, LogService? log = null)
+        {
+            if (act == null) return;
+            if (act.ArmSteps.Count > 0) return; // 已是新版
+
+            // 老 ArmCommand → ArmSteps[0]
+            var old = act.ArmCommand;
+            if (old != null)
+            {
+                var step = new ArmCommandStep
+                {
+                    Name = old.Name,
+                    TemplateId = old.TemplateId,
+                    ParameterValues = old.ParameterValues ?? new(),
+                    DelayBeforeMs = 0,
+                    WaitReplyMs = old.WaitReplyMs,
+                    ExpectReplyPattern = old.ExpectReplyPattern,
+                    Description = old.Description,
+                };
+                act.ArmSteps.Add(step);
+                log?.Info($"[迁移] 动作 [{act.Name}]：老 ArmCommand → ArmSteps[0]");
+            }
+
+            // 老 SyncedCommands[0] → VideoCommand；多余条目记 Warn
+            if (act.SyncedCommands != null && act.SyncedCommands.Count > 0)
+            {
+                var src = act.SyncedCommands[0];
+                act.VideoCommand = new VideoPlayerCommand
+                {
+                    Name = src.Name,
+                    Transport = src.Transport,
+                    TargetIp = src.TargetIp,
+                    TargetPort = src.TargetPort,
+                    DataFormat = src.DataFormat == SyncedDataFormat.Hex ? SyncedDataFormat.Utf8String : src.DataFormat,
+                    Payload = src.Payload,
+                    DelayBeforeMs = src.DelayBeforeMs,
+                    DelayAfterMs = src.DelayAfterMs,
+                    CloseAfterSend = src.CloseAfterSend,
+                    TcpConnectTimeoutMs = src.TcpConnectTimeoutMs,
+                    Description = src.Description,
+                };
+                log?.Info($"[迁移] 动作 [{act.Name}]：老 SyncedCommands[0] → VideoCommand");
+                if (act.SyncedCommands.Count > 1)
+                {
+                    log?.Warn($"[迁移] 动作 [{act.Name}]：原 {act.SyncedCommands.Count} 条联动指令仅保留首条为视频联动，请检查并保存");
+                }
             }
         }
 

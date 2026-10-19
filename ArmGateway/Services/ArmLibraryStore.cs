@@ -204,29 +204,29 @@ namespace ArmGateway.Services
                 ExpectReplyPattern = "01 06 4E 23 00 00",
             });
 
-            // 3) 播放视频 N（参数化 N=0..15 → 线圈 0xA0..AF）
+            // 3) 播放视频 N（参数化 N=160..175 → 线圈 0xA0..AF 完整字节）
             var playVideo = new ArmCommandTemplate
             {
                 Id = "play-video",
                 Name = "播放视频 N",
-                Description = "FC05 写线圈 0xA0..AF = 1。N 取值 0..15（共 16 路）。",
+                Description = "FC05 写线圈 0xA0..AF = 1。N 取值 160..175（共 16 路，对应十六进制 A0..AF）。",
                 Protocol = ProtocolKind.ModbusTcp,
-                PayloadTemplate = "00 00 00 00 00 06 01 05 00 A{N:X2} FF 00",
+                PayloadTemplate = "00 00 00 00 00 06 01 05 00 {N:X2} FF 00",
                 WaitReplyMs = 1000,
-                ExpectReplyPattern = "01 05 00 A{N:X2} FF 00",
+                ExpectReplyPattern = "01 05 00 {N:X2} FF 00",
                 FollowUpStopMs = 3000,
-                FollowUpPayloadTemplate = "00 00 00 00 00 06 01 05 00 A{N:X2} 00 00",
+                FollowUpPayloadTemplate = "00 00 00 00 00 06 01 05 00 {N:X2} 00 00",
             };
             playVideo.Parameters.Add(new ArmCommandParameter
             {
                 Name = "N",
-                Label = "视频号",
+                Label = "视频号（十进制）",
                 Type = "int",
-                Min = 0,
-                Max = 15,
-                DefaultValue = "0",
+                Min = 160,
+                Max = 175,
+                DefaultValue = "160",
                 IntFormat = "X2",
-                Description = "0..15，对应线圈 A0..AF"
+                Description = "160=视频0 (A0)，175=视频15 (AF)"
             });
             brand.Commands.Add(playVideo);
 
@@ -237,20 +237,20 @@ namespace ArmGateway.Services
                 Name = "停止视频 N",
                 Description = "FC05 写线圈 0xA0..AF = 0（手动恢复停止位）。",
                 Protocol = ProtocolKind.ModbusTcp,
-                PayloadTemplate = "00 00 00 00 00 06 01 05 00 A{N:X2} 00 00",
+                PayloadTemplate = "00 00 00 00 00 06 01 05 00 {N:X2} 00 00",
                 WaitReplyMs = 1000,
-                ExpectReplyPattern = "01 05 00 A{N:X2} 00 00",
+                ExpectReplyPattern = "01 05 00 {N:X2} 00 00",
             };
             stopVideo.Parameters.Add(new ArmCommandParameter
             {
                 Name = "N",
-                Label = "视频号",
+                Label = "视频号（十进制）",
                 Type = "int",
-                Min = 0,
-                Max = 15,
-                DefaultValue = "0",
+                Min = 160,
+                Max = 175,
+                DefaultValue = "160",
                 IntFormat = "X2",
-                Description = "0..15"
+                Description = "160..175"
             });
             brand.Commands.Add(stopVideo);
 

@@ -11,6 +11,8 @@
     <Compile Include="..\ArmGateway\Models\ArmConfig.cs" Link="Models\ArmConfig.cs" />
     <Compile Include="..\ArmGateway\Models\ArmCommand.cs" Link="Models\ArmCommand.cs" />
     <Compile Include="..\ArmGateway\Models\SyncedCommand.cs" Link="Models\SyncedCommand.cs" />
+    <Compile Include="..\ArmGateway\Models\ArmCommandStep.cs" Link="Models\ArmCommandStep.cs" />
+    <Compile Include="..\ArmGateway\Models\VideoPlayerCommand.cs" Link="Models\VideoPlayerCommand.cs" />
     <Compile Include="..\ArmGateway\Models\ActionConfig.cs" Link="Models\ActionConfig.cs" />
     <Compile Include="..\ArmGateway\Models\ExternalTriggerConfig.cs" Link="Models\ExternalTriggerConfig.cs" />
     <Compile Include="..\ArmGateway\Models\AppSettings.cs" Link="Models\AppSettings.cs" />
@@ -18,9 +20,11 @@
     <Compile Include="..\ArmGateway\Models\LogEntry.cs" Link="Models\LogEntry.cs" />
     <Compile Include="..\ArmGateway\Models\HeartbeatConfig.cs" Link="Models\HeartbeatConfig.cs" />
     <Compile Include="..\ArmGateway\Models\ArmLibrary\ProtocolKind.cs" Link="Models\ArmLibrary\ProtocolKind.cs" />
+    <Compile Include="..\ArmGateway\Models\ArmLibrary\ArmBrand.cs" Link="Models\ArmLibrary\ArmBrand.cs" />
+    <Compile Include="..\ArmGateway\Services\ArmLibraryStore.cs" Link="Services\ArmLibraryStore.cs" />
+    <Compile Include="..\ArmGateway\Services\ConfigStore.cs" Link="Services\ConfigStore.cs" />
     <Compile Include="..\ArmGateway\Models\ArmLibrary\ArmCommandParameter.cs" Link="Models\ArmLibrary\ArmCommandParameter.cs" />
     <Compile Include="..\ArmGateway\Models\ArmLibrary\ArmCommandTemplate.cs" Link="Models\ArmLibrary\ArmCommandTemplate.cs" />
-    <Compile Include="..\ArmGateway\Models\ArmLibrary\ArmBrand.cs" Link="Models\ArmLibrary\ArmBrand.cs" />
     <Compile Include="..\ArmGateway\Services\ModbusCodec.cs" Link="Services\ModbusCodec.cs" />
     <Compile Include="..\ArmGateway\Services\LogService.cs" Link="Services\LogService.cs" />
     <Compile Include="..\ArmGateway\Services\ArmConnection.cs" Link="Services\ArmConnection.cs" />
