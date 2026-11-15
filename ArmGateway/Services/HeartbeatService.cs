@@ -84,12 +84,14 @@ namespace ArmGateway.Services
         {
             try
             {
+                var hexBytes = ModbusCodec.ParseHex(_config.Heartbeat.Payload);
                 return _config.Heartbeat.Format switch
                 {
                     ArmCommandFormat.Json => System.Text.Encoding.UTF8.GetBytes(_config.Heartbeat.Payload),
-                    ArmCommandFormat.ModbusTcp => ModbusCodec.WrapModbusTcp(ModbusCodec.ParseHex(_config.Heartbeat.Payload)),
-                    ArmCommandFormat.ModbusRtu => ModbusCodec.WrapModbusRtu(ModbusCodec.ParseHex(_config.Heartbeat.Payload)),
-                    _ => System.Text.Encoding.UTF8.GetBytes(_config.Heartbeat.Payload),
+                    ArmCommandFormat.RawHex => hexBytes,
+                    ArmCommandFormat.ModbusTcp => hexBytes.Length <= 2 ? hexBytes : ModbusCodec.WrapModbusTcp(hexBytes),
+                    ArmCommandFormat.ModbusRtu => ModbusCodec.WrapModbusRtu(hexBytes),
+                    _ => hexBytes.Length > 0 ? hexBytes : System.Text.Encoding.UTF8.GetBytes(_config.Heartbeat.Payload),
                 };
             }
             catch (Exception ex)

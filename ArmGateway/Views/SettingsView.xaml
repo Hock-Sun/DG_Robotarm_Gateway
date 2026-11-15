@@ -81,7 +81,7 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <TextBlock Text="自动最小化到托盘" FontSize="14" FontWeight="SemiBold" Foreground="#E6EDF3" />
+                                <TextBlock Text="启动时自动最小化到托盘" FontSize="14" FontWeight="SemiBold" Foreground="#E6EDF3" />
                                 <TextBlock Text="程序启动时即最小化到系统托盘；点击窗口关闭按钮也会最小化到托盘（右键托盘菜单可退出）。"
                                            FontSize="11" Foreground="#8B949E" Margin="0,4,0,0" TextWrapping="Wrap" />
                             </StackPanel>

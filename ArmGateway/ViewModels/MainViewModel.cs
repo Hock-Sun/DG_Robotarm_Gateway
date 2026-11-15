@@ -79,8 +79,8 @@ namespace ArmGateway.ViewModels
             TrayService = new TrayService("机械臂联动控制网关", LogService);
 
             // 4. 子 VM
-            ArmsVm = new ArmsViewModel(Config, ArmManager, () => Library);
-            ActionsVm = new ActionsViewModel(Config, Executor, () => Library);
+            ArmsVm = new ArmsViewModel(Config, ArmManager, () => Library, ConfigStore, LogService);
+            ActionsVm = new ActionsViewModel(Config, Executor, () => Library, Dispatcher);
             LibraryVm = new ArmLibraryViewModel(Library, LibraryStore, LogService);
             ExternalTriggerVm = new ExternalTriggerViewModel(Config.ExternalTrigger, Config.Actions, UdpListener, LogService);
             LogsVm = new LogsViewModel(LogService);

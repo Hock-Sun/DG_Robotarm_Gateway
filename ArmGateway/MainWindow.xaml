@@ -4,6 +4,7 @@
         xmlns:vm="clr-namespace:ArmGateway.ViewModels"
         xmlns:views="clr-namespace:ArmGateway.Views"
         Title="机械臂联动控制网关 - Arm Gateway"
+        Icon="app.ico"
         Width="1400" Height="850"
         WindowStartupLocation="CenterScreen"
         Background="#0D1117"

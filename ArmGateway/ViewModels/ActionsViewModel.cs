@@ -1,7 +1,5 @@
 using System;
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
-using System.ComponentModel;
 using System.Linq;
 using ArmGateway.Models;
 using ArmGateway.Models.ArmLibrary;
@@ -10,14 +8,14 @@ using ArmGateway.Services;
 namespace ArmGateway.ViewModels
 {
     /// <summary>
-    /// 动作配置页 ViewModel（v1.2）：
-    /// 动作 = N 个机械臂步骤（1..10）+ 0/1 个视频联动指令。
-    /// 步骤必须用模板（无"原始模式"），视频联动可选启用。
+    /// 动作配置页 ViewModel（v1.3）：
+    /// 动作 = N 个机械臂步骤（1..10） + 动作到位延时 + 多外设联动列表（条屏1/2/3、沙盘PLC、机械臂播放屏等）
     /// </summary>
     public class ActionsViewModel : BaseViewModel
     {
         private readonly AppConfig _config;
         private readonly ActionExecutor _executor;
+        private readonly CommandDispatcher? _dispatcher;
         private readonly Func<ArmLibrary>? _lib;
         private ActionConfig? _selected;
 
@@ -29,7 +27,7 @@ namespace ArmGateway.ViewModels
         /// <summary>当前选中动作所属品牌下的全部模板（用于步骤下拉框）</summary>
         public ObservableCollection<ArmCommandTemplate> BrandTemplates { get; } = new();
 
-        /// <summary>当前选中动作的步骤包装 VM 列表（用于 UI 渲染和编辑）</summary>
+        /// <summary>当前选中动作的步骤包装 VM 列表</summary>
         public ObservableCollection<ArmStepRowViewModel> StepViewModels { get; } = new();
 
         public ActionConfig? Selected
@@ -40,8 +38,7 @@ namespace ArmGateway.ViewModels
                 if (SetProperty(ref _selected, value))
                 {
                     OnPropertyChanged(nameof(HasSelection));
-                    OnPropertyChanged(nameof(VideoCommandEnabled));
-                    OnPropertyChanged(nameof(VideoCommand));
+                    OnPropertyChanged(nameof(LinkedCommands));
                     RebuildForCurrentArm();
                     RebuildStepViewModels();
                 }
@@ -50,32 +47,7 @@ namespace ArmGateway.ViewModels
 
         public bool HasSelection => _selected != null;
 
-        /// <summary>当前动作的 VideoCommand 引用（用于编辑器 DataContext 绑定）</summary>
-        public VideoPlayerCommand? VideoCommand => _selected?.VideoCommand;
-
-        /// <summary>视频联动启用开关（包装 _selected.VideoCommand != null）</summary>
-        public bool VideoCommandEnabled
-        {
-            get => _selected?.VideoCommand != null;
-            set
-            {
-                if (_selected == null) return;
-                if (value && _selected.VideoCommand == null)
-                {
-                    _selected.VideoCommand = new VideoPlayerCommand();
-                }
-                else if (!value && _selected.VideoCommand != null)
-                {
-                    _selected.VideoCommand = null;
-                }
-                else
-                {
-                    return; // 状态未变
-                }
-                OnPropertyChanged(nameof(VideoCommandEnabled));
-                OnPropertyChanged(nameof(VideoCommand));
-            }
-        }
+        public ObservableCollection<DeviceLinkCommand>? LinkedCommands => _selected?.LinkedCommands;
 
         public RelayCommand AddActionCommand { get; }
         public RelayCommand RemoveActionCommand { get; }
@@ -85,11 +57,19 @@ namespace ArmGateway.ViewModels
         public RelayCommand MoveDownCommand { get; }
         public RelayCommand ExecuteCommand { get; }
 
-        public ActionsViewModel(AppConfig config, ActionExecutor executor, Func<ArmLibrary>? libraryAccessor)
+        public RelayCommand AddLedScreenLinkCommand { get; }
+        public RelayCommand AddPlcLinkCommand { get; }
+        public RelayCommand AddPlayerLinkCommand { get; }
+        public RelayCommand AddCustomLinkCommand { get; }
+        public RelayCommand RemoveLinkCommand { get; }
+        public RelayCommand TestSendLinkCommand { get; }
+
+        public ActionsViewModel(AppConfig config, ActionExecutor executor, Func<ArmLibrary>? libraryAccessor, CommandDispatcher? dispatcher = null)
         {
             _config = config;
             _executor = executor;
             _lib = libraryAccessor;
+            _dispatcher = dispatcher;
 
             AddActionCommand = new RelayCommand(_ => AddAction());
             RemoveActionCommand = new RelayCommand(_ => RemoveAction(), _ => HasSelection);
@@ -99,14 +79,18 @@ namespace ArmGateway.ViewModels
             MoveDownCommand = new RelayCommand(p => MoveStep(p as ArmStepRowViewModel, +1), p => p is ArmStepRowViewModel);
             ExecuteCommand = new RelayCommand(_ => Execute(), _ => HasSelection);
 
+            AddLedScreenLinkCommand = new RelayCommand(_ => AddPredefinedLink("条屏", "条屏", 9001, SyncedTransport.Udp, SyncedDataFormat.Utf8String, "screen standby", LinkTriggerTiming.AfterArmComplete), _ => HasSelection);
+            AddPlcLinkCommand = new RelayCommand(_ => AddPredefinedLink("沙盘PLC灯光", "沙盘PLC", 9002, SyncedTransport.Udp, SyncedDataFormat.Hex, "01 05 00 00 00 00", LinkTriggerTiming.AfterArmComplete), _ => HasSelection);
+            AddPlayerLinkCommand = new RelayCommand(_ => AddPredefinedLink("机械臂播放端", "播放屏", 9000, SyncedTransport.Udp, SyncedDataFormat.Utf8String, "play {N}", LinkTriggerTiming.WithArmStart), _ => HasSelection);
+            AddCustomLinkCommand = new RelayCommand(_ => AddPredefinedLink("新联动设备", "自定义", 9000, SyncedTransport.Udp, SyncedDataFormat.Utf8String, "", LinkTriggerTiming.AfterArmComplete), _ => HasSelection);
+
+            RemoveLinkCommand = new RelayCommand(p => RemoveLink(p as DeviceLinkCommand), p => p is DeviceLinkCommand);
+            TestSendLinkCommand = new RelayCommand(p => TestSendLink(p as DeviceLinkCommand), p => p is DeviceLinkCommand);
+
             if (Actions.Count > 0)
                 Selected = Actions[0];
         }
 
-        /// <summary>
-        /// 当动作的 ArmId 变化时（由 View 代码-behind 的 ComboBox.SelectionChanged 触发），
-        /// 重建 BrandTemplates + 重新解析所有步骤的当前模板 + 重建参数行。
-        /// </summary>
         public void RebuildForCurrentArm()
         {
             BrandTemplates.Clear();
@@ -114,7 +98,6 @@ namespace ArmGateway.ViewModels
             var brand = GetBrandForSelected();
             if (brand == null) return;
             foreach (var tpl in brand.Commands) BrandTemplates.Add(tpl);
-            // 同步每个步骤的当前模板（和参数行）
             foreach (var svm in StepViewModels) svm.OnBrandChanged(brand);
         }
 
@@ -148,13 +131,15 @@ namespace ArmGateway.ViewModels
 
         private void AddAction()
         {
-            var act = new ActionConfig { Name = $"动作{Actions.Count + 1}" };
+            var act = new ActionConfig
+            {
+                Name = $"动作{Actions.Count + 1}",
+                ArmMoveDurationMs = 3000
+            };
             if (AvailableArms.Count > 0)
                 act.ArmId = AvailableArms[0].Id;
 
-            // 默认放一个空步骤
             act.ArmSteps.Add(new ArmCommandStep { Name = "步骤 1" });
-
             Actions.Add(act);
             Selected = act;
         }
@@ -170,11 +155,7 @@ namespace ArmGateway.ViewModels
         private void AddStep()
         {
             if (Selected == null) return;
-            if (Selected.ArmSteps.Count >= 10)
-            {
-                // 限制上限 10
-                return;
-            }
+            if (Selected.ArmSteps.Count >= 10) return;
             var newStep = new ArmCommandStep { Name = $"步骤 {Selected.ArmSteps.Count + 1}" };
             Selected.ArmSteps.Add(newStep);
             var svm = new ArmStepRowViewModel(newStep) { Index = Selected.ArmSteps.Count - 1 };
@@ -205,6 +186,35 @@ namespace ArmGateway.ViewModels
             StepViewModels.Move(idx, newIdx);
             for (int i = 0; i < StepViewModels.Count; i++)
                 StepViewModels[i].Index = i;
+        }
+
+        private void AddPredefinedLink(string name, string category, int port, SyncedTransport transport, SyncedDataFormat format, string payload, LinkTriggerTiming timing)
+        {
+            if (Selected == null) return;
+            var cmd = new DeviceLinkCommand
+            {
+                Name = $"{name}{(Selected.LinkedCommands.Count(l => l.DeviceCategory == category) + 1)}",
+                DeviceCategory = category,
+                TargetIp = "127.0.0.1",
+                TargetPort = port,
+                Transport = transport,
+                DataFormat = format,
+                Payload = payload,
+                Timing = timing
+            };
+            Selected.LinkedCommands.Add(cmd);
+        }
+
+        private void RemoveLink(DeviceLinkCommand? link)
+        {
+            if (Selected == null || link == null) return;
+            Selected.LinkedCommands.Remove(link);
+        }
+
+        private async void TestSendLink(DeviceLinkCommand? link)
+        {
+            if (link == null || _dispatcher == null) return;
+            await _dispatcher.SendAsync(link);
         }
     }
 }

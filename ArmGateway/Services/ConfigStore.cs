@@ -84,6 +84,7 @@ namespace ArmGateway.Services
                 foreach (var act in cfg.Actions)
                 {
                     act.ArmSteps ??= new();
+                    act.LinkedCommands ??= new();
                     MigrateActionsToSteps(act, _log);
                 }
 
@@ -98,18 +99,20 @@ namespace ArmGateway.Services
         }
 
         /// <summary>
-        /// v1.1 → v1.2 动作模型迁移：老 ArmCommand + SyncedCommands → ArmSteps + VideoCommand
-        /// 已迁移过（ArmSteps 非空）的跳过。log 可为 null（测试场景）。
+        /// 动作模型迁移：
+        ///   - 老 ArmCommand → ArmSteps[0]
+        ///   - 老 VideoCommand / SyncedCommands → LinkedCommands (多外设联动)
         /// </summary>
         public static void MigrateActionsToSteps(ActionConfig act, LogService? log = null)
         {
             if (act == null) return;
-            if (act.ArmSteps.Count > 0) return; // 已是新版
+            act.LinkedCommands ??= new();
+            act.ArmSteps ??= new();
 
-            // 老 ArmCommand → ArmSteps[0]
-            var old = act.ArmCommand;
-            if (old != null)
+            // 1. 老 ArmCommand → ArmSteps[0]
+            if (act.ArmSteps.Count == 0 && act.ArmCommand != null)
             {
+                var old = act.ArmCommand;
                 var step = new ArmCommandStep
                 {
                     Name = old.Name,
@@ -124,29 +127,67 @@ namespace ArmGateway.Services
                 log?.Info($"[迁移] 动作 [{act.Name}]：老 ArmCommand → ArmSteps[0]");
             }
 
-            // 老 SyncedCommands[0] → VideoCommand；多余条目记 Warn
-            if (act.SyncedCommands != null && act.SyncedCommands.Count > 0)
+            // 2. 老 VideoCommand → LinkedCommands
+            if (act.LinkedCommands.Count == 0 && act.VideoCommand != null)
             {
-                var src = act.SyncedCommands[0];
+                var vc = act.VideoCommand;
+                act.LinkedCommands.Add(new DeviceLinkCommand
+                {
+                    Name = vc.Name,
+                    DeviceCategory = "播放端",
+                    Transport = vc.Transport,
+                    TargetIp = vc.TargetIp,
+                    TargetPort = vc.TargetPort,
+                    DataFormat = vc.DataFormat,
+                    Payload = vc.Payload,
+                    Timing = LinkTriggerTiming.WithArmStart,
+                    DelayMs = vc.DelayBeforeMs,
+                    DelayAfterMs = vc.DelayAfterMs,
+                    CloseAfterSend = vc.CloseAfterSend,
+                    TcpConnectTimeoutMs = vc.TcpConnectTimeoutMs,
+                    Description = vc.Description
+                });
+                log?.Info($"[迁移] 动作 [{act.Name}]：老 VideoCommand → LinkedCommands[0]");
+            }
+            // 3. 老 SyncedCommands → LinkedCommands
+            else if (act.LinkedCommands.Count == 0 && act.SyncedCommands != null && act.SyncedCommands.Count > 0)
+            {
+                var first = act.SyncedCommands[0];
                 act.VideoCommand = new VideoPlayerCommand
                 {
-                    Name = src.Name,
-                    Transport = src.Transport,
-                    TargetIp = src.TargetIp,
-                    TargetPort = src.TargetPort,
-                    DataFormat = src.DataFormat == SyncedDataFormat.Hex ? SyncedDataFormat.Utf8String : src.DataFormat,
-                    Payload = src.Payload,
-                    DelayBeforeMs = src.DelayBeforeMs,
-                    DelayAfterMs = src.DelayAfterMs,
-                    CloseAfterSend = src.CloseAfterSend,
-                    TcpConnectTimeoutMs = src.TcpConnectTimeoutMs,
-                    Description = src.Description,
+                    Name = first.Name,
+                    Transport = first.Transport,
+                    TargetIp = first.TargetIp,
+                    TargetPort = first.TargetPort,
+                    DataFormat = first.DataFormat == SyncedDataFormat.Hex ? SyncedDataFormat.Utf8String : first.DataFormat,
+                    Payload = first.Payload,
+                    DelayBeforeMs = first.DelayBeforeMs,
+                    DelayAfterMs = first.DelayAfterMs,
+                    CloseAfterSend = first.CloseAfterSend,
+                    TcpConnectTimeoutMs = first.TcpConnectTimeoutMs,
+                    Description = first.Description,
                 };
-                log?.Info($"[迁移] 动作 [{act.Name}]：老 SyncedCommands[0] → VideoCommand");
-                if (act.SyncedCommands.Count > 1)
+
+                foreach (var src in act.SyncedCommands)
                 {
-                    log?.Warn($"[迁移] 动作 [{act.Name}]：原 {act.SyncedCommands.Count} 条联动指令仅保留首条为视频联动，请检查并保存");
+                    act.LinkedCommands.Add(new DeviceLinkCommand
+                    {
+                        Name = src.Name,
+                        DeviceCategory = "外设",
+                        Transport = src.Transport,
+                        TargetIp = src.TargetIp,
+                        TargetPort = src.TargetPort,
+                        DataFormat = src.DataFormat == SyncedDataFormat.Hex ? SyncedDataFormat.Utf8String : src.DataFormat,
+                        Payload = src.Payload,
+                        Timing = LinkTriggerTiming.WithArmStart,
+                        DelayMs = src.DelayBeforeMs,
+                        DelayAfterMs = src.DelayAfterMs,
+                        CloseAfterSend = src.CloseAfterSend,
+                        TcpConnectTimeoutMs = src.TcpConnectTimeoutMs,
+                        Description = src.Description
+                    });
                 }
+                log?.Info($"[迁移] 动作 [{act.Name}]：老 SyncedCommands ({act.SyncedCommands.Count}条) → LinkedCommands");
             }
         }
 

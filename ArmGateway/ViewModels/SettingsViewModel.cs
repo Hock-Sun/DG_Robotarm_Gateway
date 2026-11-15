@@ -34,6 +34,7 @@ namespace ArmGateway.ViewModels
                 if (_config.Settings.AutoMinimizeToTray == value) return;
                 _config.Settings.AutoMinimizeToTray = value;
                 OnPropertyChanged();
+                SaveRequested?.Invoke();
             }
         }
 

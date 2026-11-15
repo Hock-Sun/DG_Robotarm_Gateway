@@ -57,7 +57,7 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
                                             <ContentPresenter />
                                         </Border>
                                         <ControlTemplate.Triggers>
@@ -66,7 +66,7 @@
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
                                                 <Setter TargetName="Bd" Property="Background" Value="#1A2333" />
-                                                <Setter Property="Border.BorderBrush" Value="#1F6FEB" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#1F6FEB" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -83,8 +83,23 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="#E6EDF3" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="11"
-                                               Foreground="{Binding Status, Converter={StaticResource StatusToBrush}}" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <Border Background="#9E6A03" CornerRadius="3" Padding="4,1" Margin="0,0,4,0">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsWarmingUp}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding WarmUpRemainingSeconds, StringFormat='预热 {0}s'}" Foreground="White" FontSize="10" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Status}" FontSize="11"
+                                                   Foreground="{Binding Status, Converter={StaticResource StatusToBrush}}" />
+                                    </StackPanel>
                                 </Grid>
                                 <TextBlock Margin="0,2,0,0" FontSize="11" Foreground="#8B949E">
                                     <Run Text="{Binding Ip}" />
@@ -175,12 +190,26 @@
                         <CheckBox IsChecked="{Binding AutoStartOnConnect}" Margin="0,8,0,0"
                                   Foreground="#E6EDF3" FontSize="13" Content="连接建立后自动发送启动指令" />
 
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="100" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="开机预热等待 (秒)" Foreground="#8B949E" FontSize="12" Margin="0,0,0,4" />
+                                <TextBlock Text="每天软件送电发启动指令后，伺服充能等待时长（默认 180 秒）" Foreground="#6E7681" FontSize="11" />
+                            </StackPanel>
+                            <TextBox Grid.Column="1" Text="{Binding WarmUpWaitSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="#0D1117" Foreground="#E6EDF3" BorderBrush="#30363D"
+                                     BorderThickness="1" Padding="8,6" FontSize="13" VerticalContentAlignment="Center" />
+                        </Grid>
+
                         <!-- 心跳包配置 -->
                         <Border Margin="0,14,0,0" Background="#0D1117" BorderBrush="#30363D" BorderThickness="1" CornerRadius="4" Padding="10"
                                 DataContext="{Binding Heartbeat}">
                             <StackPanel>
                                 <Grid>
-                                    <TextBlock Text="💓 心跳包（独立定时器，与控制并发）" FontSize="13" FontWeight="SemiBold" Foreground="#58A6FF" VerticalAlignment="Center" />
+                                    <TextBlock Text="💓 心跳包（独立定时器，单向保活长连接）" FontSize="13" FontWeight="SemiBold" Foreground="#58A6FF" VerticalAlignment="Center" />
                                     <CheckBox IsChecked="{Binding Enabled}" HorizontalAlignment="Right"
                                               Foreground="#7EE787" Content="启用" />
                                 </Grid>
@@ -193,18 +222,19 @@
                                 <TextBlock Text="帧格式" Foreground="#8B949E" FontSize="12" Margin="0,8,0,4" />
                                 <ComboBox SelectedItem="{Binding Format}" Background="White" Foreground="Black" BorderBrush="#30363D">
                                     <model:ArmCommandFormat>ModbusTcp</model:ArmCommandFormat>
+                                    <model:ArmCommandFormat>RawHex</model:ArmCommandFormat>
                                     <model:ArmCommandFormat>ModbusRtu</model:ArmCommandFormat>
                                     <model:ArmCommandFormat>Json</model:ArmCommandFormat>
                                 </ComboBox>
 
-                                <TextBlock Text="帧负载" Foreground="#8B949E" FontSize="12" Margin="0,8,0,4" />
+                                <TextBlock Text="帧负载（支持 HEX 01 单字节单向心跳保活）" Foreground="#8B949E" FontSize="12" Margin="0,8,0,4" />
                                 <TextBox Text="{Binding Payload, UpdateSourceTrigger=PropertyChanged}"
-                                         FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50"
+                                         FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40"
                                          Background="#0D1117" Foreground="#E6EDF3" BorderBrush="#30363D"
                                          BorderThickness="1" Padding="8,6" />
 
                                 <TextBlock Foreground="#6E7681" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
-                                           Text="例：00 00 00 00 00 06 01 06 4E 24 00 01（FC06 写 0x4E24=1 保持伺服活跃）" />
+                                           Text="实测推荐：格式选 RawHex / ModbusTcp，负载填 01。单向发送，机械臂静默丢弃不报错，有效维持局域网 TCP 长连接。" />
                             </StackPanel>
                         </Border>
 
@@ -217,14 +247,19 @@
                 </ScrollViewer>
 
                 <Border Grid.Row="2" Padding="14,10" Background="#010409" BorderBrush="#21262D" BorderThickness="0,1,0,0" CornerRadius="0,0,6,6">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="🔌 立即连接" Command="{Binding ConnectCommand}"
-                                Width="110" Height="32" Margin="0,0,8,0"
-                                Background="#238636" Foreground="White" BorderThickness="0" FontSize="12" Cursor="Hand" />
-                        <Button Content="⛔ 断开" Command="{Binding DisconnectCommand}"
-                                Width="90" Height="32"
-                                Background="#21262D" Foreground="#8B949E" BorderBrush="#30363D" BorderThickness="1" FontSize="12" Cursor="Hand" />
-                    </StackPanel>
+                    <Grid>
+                        <Button Content="💾 保存此机械臂配置" Command="{Binding SaveCommand}"
+                                Width="150" Height="32" HorizontalAlignment="Left"
+                                Background="#1F6FEB" Foreground="White" BorderThickness="0" FontSize="12" Cursor="Hand" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="🔌 立即连接" Command="{Binding ConnectCommand}"
+                                    Width="110" Height="32" Margin="0,0,8,0"
+                                    Background="#238636" Foreground="White" BorderThickness="0" FontSize="12" Cursor="Hand" />
+                            <Button Content="⛔ 断开" Command="{Binding DisconnectCommand}"
+                                    Width="90" Height="32"
+                                    Background="#21262D" Foreground="#8B949E" BorderBrush="#30363D" BorderThickness="1" FontSize="12" Cursor="Hand" />
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </Border>

@@ -23,9 +23,31 @@ namespace ArmGateway.Services
         {
             _log = log;
 
+            Icon? appIcon = null;
+            try
+            {
+                var iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "app.ico");
+                if (System.IO.File.Exists(iconPath))
+                {
+                    appIcon = new Icon(iconPath);
+                }
+                else
+                {
+                    var exePath = Environment.ProcessPath;
+                    if (!string.IsNullOrEmpty(exePath) && System.IO.File.Exists(exePath))
+                    {
+                        appIcon = Icon.ExtractAssociatedIcon(exePath);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.Warn($"加载托盘图标失败，回退系统默认: {ex.Message}");
+            }
+
             _notifyIcon = new NotifyIcon
             {
-                Icon = SystemIcons.Application, // 占位图标，实际项目可换成自定义 .ico
+                Icon = appIcon ?? SystemIcons.Application,
                 Text = appName,
                 Visible = false
             };

@@ -14,7 +14,9 @@ namespace ArmGateway.Models
         /// <summary>Modbus TCP HEX 帧（自动加 00 00 00 00 00 06 01 头）</summary>
         ModbusTcp,
         /// <summary>Modbus RTU HEX 帧（自动加 CRC-16）</summary>
-        ModbusRtu
+        ModbusRtu,
+        /// <summary>原始十六进制字节，直接发送，不添加任何头部或CRC（如单字节心跳 01）</summary>
+        RawHex
     }
 
     /// <summary>

@@ -13,15 +13,24 @@ namespace ArmGateway.Services.Protocols
     }
 
     /// <summary>
-    /// Modbus TCP：HEX 字符串 → PDU → 加 MBAP 头 → 字节
+    /// Modbus TCP：HEX 字符串 → 智能包装 MBAP 头（若已是完整 MBAP 帧则不重复封装） → 字节
     /// </summary>
     public class ModbusTcpEncoder : IProtocolEncoder
     {
         public ProtocolKind Kind => ProtocolKind.ModbusTcp;
         public byte[] Encode(string rendered)
         {
-            var pdu = ModbusCodec.ParseHex(rendered ?? string.Empty);
-            return ModbusCodec.WrapModbusTcp(pdu);
+            var bytes = ModbusCodec.ParseHex(rendered ?? string.Empty);
+            // 智能识别：若已经是标准的 Modbus TCP MBAP 完整帧（TransactionId+ProtocolId=0+Length+PDU），直接使用
+            if (bytes.Length >= 8 && bytes[2] == 0 && bytes[3] == 0)
+            {
+                int len = (bytes[4] << 8) | bytes[5];
+                if (len + 6 == bytes.Length)
+                {
+                    return bytes;
+                }
+            }
+            return ModbusCodec.WrapModbusTcp(bytes);
         }
     }
 

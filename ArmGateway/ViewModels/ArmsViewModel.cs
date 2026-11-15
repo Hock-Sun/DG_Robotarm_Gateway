@@ -15,6 +15,8 @@ namespace ArmGateway.ViewModels
         private readonly AppConfig _config;
         private readonly ArmConnectionManager _connections;
         private readonly Func<ArmLibrary>? _libraryAccessor;
+        private readonly ConfigStore? _configStore;
+        private readonly LogService? _log;
         private ArmConfig? _selected;
 
         public ObservableCollection<ArmConfig> Arms => _config.Arms;
@@ -39,22 +41,39 @@ namespace ArmGateway.ViewModels
         public RelayCommand RemoveCommand { get; }
         public RelayCommand ConnectCommand { get; }
         public RelayCommand DisconnectCommand { get; }
+        public RelayCommand SaveCommand { get; }
 
-        public ArmsViewModel(AppConfig config, ArmConnectionManager connections, Func<ArmLibrary>? libraryAccessor = null)
+        public event Action? SaveRequested;
+
+        public ArmsViewModel(AppConfig config, ArmConnectionManager connections, Func<ArmLibrary>? libraryAccessor = null, ConfigStore? configStore = null, LogService? log = null)
         {
             _config = config;
             _connections = connections;
             _libraryAccessor = libraryAccessor;
+            _configStore = configStore;
+            _log = log;
+
             AddCommand = new RelayCommand(_ => AddArm());
             RemoveCommand = new RelayCommand(_ => RemoveArm(), _ => HasSelection);
             ConnectCommand = new RelayCommand(_ => Connect(), _ => HasSelection);
             DisconnectCommand = new RelayCommand(_ => Disconnect(), _ => HasSelection);
+            SaveCommand = new RelayCommand(_ => SaveArm());
 
             if (Arms.Count > 0)
                 Selected = Arms[0];
         }
 
         public void SyncConnections() => _connections.SyncFromConfig(Arms);
+
+        public void SaveArm()
+        {
+            SyncConnections();
+            if (_configStore != null && _configStore.Save(_config))
+            {
+                _log?.Success($"机械臂 [{Selected?.Name}] 配置已保存并热同步连接");
+            }
+            SaveRequested?.Invoke();
+        }
 
         private void AddArm()
         {
@@ -67,6 +86,7 @@ namespace ArmGateway.ViewModels
             };
             Arms.Add(arm);
             Selected = arm;
+            SaveArm();
         }
 
         private void RemoveArm()
@@ -75,11 +95,12 @@ namespace ArmGateway.ViewModels
             var idx = Arms.IndexOf(Selected);
             Arms.Remove(Selected);
             Selected = Arms.Count > 0 ? Arms[Math.Min(idx, Arms.Count - 1)] : null;
+            SaveArm();
         }
 
         private void Connect()
         {
-            SyncConnections();
+            SaveArm();
             if (Selected != null)
             {
                 var c = _connections.GetById(Selected.Id);

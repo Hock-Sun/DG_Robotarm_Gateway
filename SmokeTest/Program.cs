@@ -42,6 +42,8 @@ public class Program
         TestActionMigration();
         TestVideoCommandPlaceholder();
         await TestArmStepsMultiStep();
+        await TestMultiDeviceLinkSequencing();
+        TestRawHexHeartbeat();
 
         Console.WriteLine();
         if (_failures == 0)
@@ -850,5 +852,110 @@ public class Program
         cts.Cancel();
         armMgr.Dispose();
         listener.Stop();
+    }
+
+    /// <summary>
+    /// [16] 多设备联动时序：WithArmStart 立即触发 + AfterArmComplete 到位后延时触发
+    /// </summary>
+    private static async Task TestMultiDeviceLinkSequencing()
+    {
+        Console.WriteLine("\n[16] 多设备联动调度（播放屏立即 + 条屏/PLC到位后）");
+
+        // 启动两个 UDP 接收器模拟两个外设：
+        // 1. 播放屏 (Port 59101)
+        // 2. 条屏/PLC (Port 59102)
+        var udpPlayer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 59101));
+        var udpScreen = new UdpClient(new IPEndPoint(IPAddress.Loopback, 59102));
+
+        var log = new LogService();
+        var dispatcher = new CommandDispatcher(log);
+        var armMgr = new ArmConnectionManager(log);
+        var executor = new ActionExecutor(log, armMgr, dispatcher);
+
+        var playerReceived = string.Empty;
+        var screenReceived = string.Empty;
+        var tPlayer = Task.Run(async () =>
+        {
+            var res = await udpPlayer.ReceiveAsync();
+            playerReceived = Encoding.UTF8.GetString(res.Buffer);
+        });
+        var tScreen = Task.Run(async () =>
+        {
+            var res = await udpScreen.ReceiveAsync();
+            screenReceived = Encoding.UTF8.GetString(res.Buffer);
+        });
+
+        var action = new ActionConfig
+        {
+            Name = "宏动作调度测试",
+            ArmMoveDurationMs = 100, // 模拟机械臂运动 100ms
+            LinkedCommands = new ObservableCollection<DeviceLinkCommand>
+            {
+                new DeviceLinkCommand
+                {
+                    Name = "机械臂播放端",
+                    DeviceCategory = "播放屏",
+                    Transport = SyncedTransport.Udp,
+                    TargetIp = "127.0.0.1",
+                    TargetPort = 59101,
+                    DataFormat = SyncedDataFormat.Utf8String,
+                    Payload = "play continent_asia",
+                    Timing = LinkTriggerTiming.WithArmStart
+                },
+                new DeviceLinkCommand
+                {
+                    Name = "条屏1",
+                    DeviceCategory = "条屏",
+                    Transport = SyncedTransport.Udp,
+                    TargetIp = "127.0.0.1",
+                    TargetPort = 59102,
+                    DataFormat = SyncedDataFormat.Utf8String,
+                    Payload = "screen goto asia",
+                    Timing = LinkTriggerTiming.AfterArmComplete
+                }
+            }
+        };
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await executor.ExecuteAsync(action);
+        sw.Stop();
+
+        await Task.WhenAll(tPlayer, tScreen);
+
+        Assert(playerReceived == "play continent_asia", $"播放屏收到伴随启动指令 ({playerReceived})");
+        Assert(screenReceived == "screen goto asia", $"条屏收到到位后指令 ({screenReceived})");
+        Assert(sw.ElapsedMilliseconds >= 90, $"整体时序满足到位延时 (耗时 {sw.ElapsedMilliseconds}ms)");
+
+        udpPlayer.Close();
+        udpScreen.Close();
+    }
+
+    /// <summary>
+    /// [17] 单字节 RawHex 心跳保活与开机预热配置
+    /// </summary>
+    private static void TestRawHexHeartbeat()
+    {
+        Console.WriteLine("\n[17] 单字节 RawHex 01 心跳保活与开机预热配置");
+
+        var arm = new ArmConfig
+        {
+            Name = "主机械臂",
+            WarmUpWaitSeconds = 180,
+            Heartbeat = new HeartbeatConfig
+            {
+                Enabled = true,
+                Format = ArmCommandFormat.RawHex,
+                Payload = "01",
+                IntervalSeconds = 15
+            }
+        };
+
+        Assert(arm.WarmUpWaitSeconds == 180, "开机预热时长保留 180 秒");
+        Assert(arm.Heartbeat.Format == ArmCommandFormat.RawHex, "心跳帧格式为 RawHex");
+        Assert(arm.Heartbeat.Payload == "01", "心跳载荷为 01");
+
+        // 验证单字节解析
+        var bytes = ModbusCodec.ParseHex(arm.Heartbeat.Payload);
+        Assert(bytes.Length == 1 && bytes[0] == 0x01, "单字节 0x01 HEX 正确解析，不带多余头部");
     }
 }

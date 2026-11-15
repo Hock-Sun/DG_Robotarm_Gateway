@@ -12,6 +12,7 @@
     <Compile Include="..\ArmGateway\Models\ArmCommand.cs" Link="Models\ArmCommand.cs" />
     <Compile Include="..\ArmGateway\Models\SyncedCommand.cs" Link="Models\SyncedCommand.cs" />
     <Compile Include="..\ArmGateway\Models\ArmCommandStep.cs" Link="Models\ArmCommandStep.cs" />
+    <Compile Include="..\ArmGateway\Models\DeviceLinkCommand.cs" Link="Models\DeviceLinkCommand.cs" />
     <Compile Include="..\ArmGateway\Models\VideoPlayerCommand.cs" Link="Models\VideoPlayerCommand.cs" />
     <Compile Include="..\ArmGateway\Models\ActionConfig.cs" Link="Models\ActionConfig.cs" />
     <Compile Include="..\ArmGateway\Models\ExternalTriggerConfig.cs" Link="Models\ExternalTriggerConfig.cs" />

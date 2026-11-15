@@ -16,6 +16,7 @@ namespace ArmGateway.Services
         private readonly LogService _log;
         private readonly Dictionary<string, ArmConnection> _connections = new();
         private readonly Dictionary<string, HeartbeatService> _heartbeats = new();
+        private readonly Dictionary<string, CancellationTokenSource> _warmUpCts = new();
         private readonly Func<ArmLibrary>? _libraryAccessor;
 
         public IReadOnlyList<ArmConnection> Connections => _connections.Values.ToList();
@@ -116,6 +117,9 @@ namespace ArmGateway.Services
                 else
                 {
                     hb.Stop();
+                    CancelWarmUp(conn.Id);
+                    conn.Config.IsWarmingUp = false;
+                    conn.Config.WarmUpRemainingSeconds = 0;
                 }
             }
         }
@@ -145,11 +149,58 @@ namespace ArmGateway.Services
                 var encoder = ProtocolEncoderFactory.Create(tpl.Protocol);
                 var bytes = encoder.Encode(rendered);
                 _log.Info($"[{conn.Name}] 自动启动 → {rendered}");
-                await conn.SendAndWaitAsync(bytes, tpl.WaitReplyMs, tpl.ExpectReplyPattern).ConfigureAwait(false);
+                var (ok, _) = await conn.SendAndWaitAsync(bytes, tpl.WaitReplyMs, tpl.ExpectReplyPattern).ConfigureAwait(false);
+                if (ok && conn.Config.WarmUpWaitSeconds > 0)
+                {
+                    StartWarmUp(conn);
+                }
             }
             catch (Exception ex)
             {
                 _log.Error($"[{conn.Name}] 自动启动异常：{ex.Message}");
+            }
+        }
+
+        private void StartWarmUp(ArmConnection conn)
+        {
+            CancelWarmUp(conn.Id);
+            var cts = new CancellationTokenSource();
+            _warmUpCts[conn.Id] = cts;
+            _ = Task.Run(async () =>
+            {
+                var ct = cts.Token;
+                conn.Config.IsWarmingUp = true;
+                conn.Config.WarmUpRemainingSeconds = conn.Config.WarmUpWaitSeconds;
+                _log.Info($"[{conn.Name}] 机械臂已发启动指令，开始预热等待（共 {conn.Config.WarmUpWaitSeconds} 秒）...");
+
+                try
+                {
+                    while (conn.Config.WarmUpRemainingSeconds > 0 && !ct.IsCancellationRequested)
+                    {
+                        await Task.Delay(1000, ct).ConfigureAwait(false);
+                        conn.Config.WarmUpRemainingSeconds--;
+                    }
+                    if (!ct.IsCancellationRequested)
+                    {
+                        conn.Config.IsWarmingUp = false;
+                        _log.Success($"[{conn.Name}] 机械臂预热完成，已就绪可执行动作！");
+                    }
+                }
+                catch (OperationCanceledException) { }
+                finally
+                {
+                    conn.Config.IsWarmingUp = false;
+                }
+            });
+        }
+
+        private void CancelWarmUp(string armId)
+        {
+            if (_warmUpCts.TryGetValue(armId, out var cts))
+            {
+                try { cts.Cancel(); } catch { }
+                try { cts.Dispose(); } catch { }
+                _warmUpCts.Remove(armId);
             }
         }
 
@@ -180,6 +231,11 @@ namespace ArmGateway.Services
 
         public void Dispose()
         {
+            foreach (var cts in _warmUpCts.Values)
+            {
+                try { cts.Cancel(); cts.Dispose(); } catch { }
+            }
+            _warmUpCts.Clear();
             foreach (var hb in _heartbeats.Values) hb.Dispose();
             _heartbeats.Clear();
             foreach (var c in _connections.Values)
