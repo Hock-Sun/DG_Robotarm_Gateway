@@ -105,6 +105,10 @@
                 <views:ExternalTriggerView DataContext="{Binding ExternalTriggerVm}" />
             </TabItem>
 
+            <TabItem Header="🧪 联调测试">
+                <views:TestView DataContext="{Binding TestVm}" />
+            </TabItem>
+
             <TabItem Header="📋 运行日志">
                 <views:LogsView DataContext="{Binding LogsVm}" />
             </TabItem>
@@ -126,11 +130,15 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="#8B949E" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" FontSize="11" Foreground="#484F58" VerticalAlignment="Center">
-                    <Run Text="日志 " />
-                    <Run Text="{Binding LogCount, Mode=OneWay}" />
-                    <Run Text=" 条" />
-                </TextBlock>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding BusyStatusText, Mode=OneWay}" FontSize="11" Foreground="#7EE787" Margin="0,0,16,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding StandbyStatusText, Mode=OneWay}" FontSize="11" Foreground="#58A6FF" Margin="0,0,16,0" VerticalAlignment="Center" />
+                    <TextBlock FontSize="11" Foreground="#484F58" VerticalAlignment="Center">
+                        <Run Text="日志 " />
+                        <Run Text="{Binding LogCount, Mode=OneWay}" />
+                        <Run Text=" 条" />
+                    </TextBlock>
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>

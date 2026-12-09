@@ -18,6 +18,7 @@ namespace ArmGateway.Services
         private readonly LogService _log;
         private readonly ExternalTriggerConfig _config;
         private readonly Func<string, Task>? _onTrigger;
+        private readonly Func<string, bool>? _onSystemSignal;
 
         private UdpClient? _udp;
         private CancellationTokenSource? _cts;
@@ -30,11 +31,13 @@ namespace ArmGateway.Services
         public ExternalUdpListener(
             ExternalTriggerConfig config,
             LogService log,
-            Func<string, Task>? onTrigger = null)
+            Func<string, Task>? onTrigger = null,
+            Func<string, bool>? onSystemSignal = null)
         {
             _config = config;
             _log = log;
             _onTrigger = onTrigger;
+            _onSystemSignal = onSystemSignal;
         }
 
         public void Start()
@@ -98,6 +101,12 @@ namespace ArmGateway.Services
                     if (string.IsNullOrEmpty(key))
                     {
                         _log.Warn("[UDP监听] 触发码为空，跳过");
+                        continue;
+                    }
+
+                    // 内部系统信号（如 ArmPlayer 回发的 MOTION_DONE 解锁信号）
+                    if (_onSystemSignal != null && _onSystemSignal(key))
+                    {
                         continue;
                     }
 

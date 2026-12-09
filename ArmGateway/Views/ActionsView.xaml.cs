@@ -19,6 +19,7 @@ namespace ArmGateway.Views
             if (DataContext is ActionsViewModel vm)
             {
                 vm.RebuildForCurrentArm();
+                vm.RebuildStepViewModels();
             }
         }
     }

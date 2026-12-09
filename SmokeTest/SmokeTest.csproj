@@ -36,11 +36,13 @@
     <Compile Include="..\ArmGateway\Services\Protocols\TemplateRenderer.cs" Link="Services\Protocols\TemplateRenderer.cs" />
     <Compile Include="..\ArmGateway\Services\Protocols\IProtocolEncoder.cs" Link="Services\Protocols\IProtocolEncoder.cs" />
     <Compile Include="..\ArmGateway\Services\StartupService.cs" Link="Services\StartupService.cs" />
+    <Compile Include="..\ArmGateway\Services\IdleStandbyService.cs" Link="Services\IdleStandbyService.cs" />
     <Compile Include="..\ArmSimulator\Models\ClientConnection.cs" Link="Simulator\Models\ClientConnection.cs" />
     <Compile Include="..\ArmSimulator\Models\IncomingLog.cs" Link="Simulator\Models\IncomingLog.cs" />
     <Compile Include="..\ArmSimulator\Models\AutoReplyRule.cs" Link="Simulator\Models\AutoReplyRule.cs" />
     <Compile Include="..\ArmSimulator\Services\SimulatorServer.cs" Link="Simulator\Services\SimulatorServer.cs" />
     <Compile Include="..\ArmSimulator\Services\AutoReplyEngine.cs" Link="Simulator\Services\AutoReplyEngine.cs" />
+    <Compile Include="..\ArmGateway\ViewModels\ArmStepRowViewModel.cs" Link="ViewModels\ArmStepRowViewModel.cs" />
   </ItemGroup>
 
   <ItemGroup>

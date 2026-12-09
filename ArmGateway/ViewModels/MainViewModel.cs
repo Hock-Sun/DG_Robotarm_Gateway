@@ -23,11 +23,13 @@ namespace ArmGateway.ViewModels
         public ExternalUdpListener UdpListener { get; }
         public StartupService StartupService { get; }
         public TrayService TrayService { get; }
+        public IdleStandbyService IdleStandby { get; }
 
         public ArmsViewModel ArmsVm { get; }
         public ActionsViewModel ActionsVm { get; }
         public ArmLibraryViewModel LibraryVm { get; }
         public ExternalTriggerViewModel ExternalTriggerVm { get; }
+        public TestViewModel TestVm { get; }
         public LogsViewModel LogsVm { get; }
         public SettingsViewModel SettingsVm { get; }
         public AboutViewModel AboutVm { get; }
@@ -45,6 +47,9 @@ namespace ArmGateway.ViewModels
             get => _logCount;
             set => SetProperty(ref _logCount, value);
         }
+
+        public string StandbyStatusText => IdleStandby.StatusText;
+        public string BusyStatusText => Executor.IsExecuting ? $"🔒 运动锁定: {Executor.CurrentActionName}" : "🔓 空闲就绪";
 
         public RelayCommand SaveConfigCommand { get; }
         public RelayCommand StartAllCommand { get; }
@@ -73,22 +78,31 @@ namespace ArmGateway.ViewModels
             // 3. 服务
             ArmManager = new ArmConnectionManager(LogService, () => Library);
             Dispatcher = new CommandDispatcher(LogService);
-            Executor = new ActionExecutor(LogService, ArmManager, Dispatcher, () => Library);
+            Executor = new ActionExecutor(LogService, ArmManager, Dispatcher, () => Library, Config.Settings);
+            Executor.BusyStateChanged += () => OnPropertyChanged(nameof(BusyStatusText));
             UdpListener = new ExternalTriggerConfigurator(Config, LogService, Executor).Listener;
             StartupService = new StartupService(LogService);
             TrayService = new TrayService("机械臂联动控制网关", LogService);
+            IdleStandby = new IdleStandbyService(Config, Executor, LogService);
+            Executor.ActionExecuted += action => IdleStandby.OnActionExecuted(action);
+            IdleStandby.StateChanged += () => OnPropertyChanged(nameof(StandbyStatusText));
 
             // 4. 子 VM
             ArmsVm = new ArmsViewModel(Config, ArmManager, () => Library, ConfigStore, LogService);
             ActionsVm = new ActionsViewModel(Config, Executor, () => Library, Dispatcher);
             LibraryVm = new ArmLibraryViewModel(Library, LibraryStore, LogService);
             ExternalTriggerVm = new ExternalTriggerViewModel(Config.ExternalTrigger, Config.Actions, UdpListener, LogService);
+            TestVm = new TestViewModel(Config, Executor, Dispatcher, UdpListener, LogService);
             LogsVm = new LogsViewModel(LogService);
-            SettingsVm = new SettingsViewModel(Config, StartupService, LogService);
+            SettingsVm = new SettingsViewModel(Config, StartupService, LogService, Dispatcher);
             AboutVm = new AboutViewModel();
 
             // 设置变更自动保存
-            SettingsVm.SaveRequested += () => SaveConfig();
+            SettingsVm.SaveRequested += () =>
+            {
+                IdleStandby.RefreshSettings();
+                SaveConfig();
+            };
 
             // 4. 托盘事件
             TrayService.ShowWindowRequested += () => ShowWindowRequested?.Invoke();
@@ -113,8 +127,9 @@ namespace ArmGateway.ViewModels
             // 8. 启动外部 UDP 监听
             ExternalTriggerVm.ApplyStartIfNeeded();
 
-            // 9. 同步开机自启动配置
+            // 9. 同步开机自启动配置 & 启动空闲待机计时器
             SettingsVm.SyncOnStartup();
+            IdleStandby.Start();
 
             StatusMessage = "已启动";
         }
@@ -149,8 +164,29 @@ namespace ArmGateway.ViewModels
             StatusMessage = "已停止所有连接";
         }
 
+        /// <summary>
+        /// 软件真正退出时发送沙盘关灯指令（最多等待 2.5 秒，避免阻塞退出）
+        /// </summary>
+        public void SendExitLightOffBlocking()
+        {
+            var settings = Config.Settings;
+            if (settings == null || !settings.ExitLightOffEnabled || settings.ExitLightOffCommand == null)
+                return;
+
+            try
+            {
+                LogService.Info($"[退出关灯] 正在发送沙盘关灯指令到 {settings.ExitLightOffCommand.TargetIp}:{settings.ExitLightOffCommand.TargetPort}...");
+                Task.Run(() => Dispatcher.SendAsync(settings.ExitLightOffCommand)).Wait(2500);
+            }
+            catch (Exception ex)
+            {
+                LogService.Warn($"[退出关灯] 发送异常：{ex.Message}");
+            }
+        }
+
         public void Dispose()
         {
+            IdleStandby.Dispose();
             ExternalTriggerVm.Stop();
             ArmManager.Dispose();
             UdpListener.Dispose();
@@ -181,6 +217,17 @@ namespace ArmGateway.ViewModels
                     {
                         await executor.ExecuteAsync(action).ConfigureAwait(false);
                     }
+                },
+                (key) =>
+                {
+                    var doneKey = config.Settings?.MotionDoneTriggerKey?.Trim();
+                    if (!string.IsNullOrEmpty(doneKey) &&
+                        string.Equals(key, doneKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        executor.NotifyExternalMotionDone();
+                        return true;
+                    }
+                    return false;
                 });
         }
     }

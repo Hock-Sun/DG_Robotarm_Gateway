@@ -171,7 +171,7 @@
                         <ComboBox x:Name="ArmSelector"
                                   ItemsSource="{Binding DataContext.AvailableArms, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   SelectedValuePath="Id"
-                                  SelectedValue="{Binding ArmId}"
+                                  SelectedValue="{Binding ArmId, UpdateSourceTrigger=PropertyChanged}"
                                   DisplayMemberPath="Name"
                                   Width="280" HorizontalAlignment="Left"
                                   SelectionChanged="ArmSelector_SelectionChanged" />

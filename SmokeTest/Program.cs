@@ -44,6 +44,11 @@ public class Program
         await TestArmStepsMultiStep();
         await TestMultiDeviceLinkSequencing();
         TestRawHexHeartbeat();
+        await TestExecuteLinksOnlyAsync();
+        TestStepTemplatePreservation();
+        await TestIdleStandbyAndCruiseExclusion();
+        await TestMotionLockDropAndDoneUnlock();
+        await TestExitLightOffConfigAndSend();
 
         Console.WriteLine();
         if (_failures == 0)
@@ -957,5 +962,328 @@ public class Program
         // 验证单字节解析
         var bytes = ModbusCodec.ParseHex(arm.Heartbeat.Payload);
         Assert(bytes.Length == 1 && bytes[0] == 0x01, "单字节 0x01 HEX 正确解析，不带多余头部");
+    }
+
+    /// <summary>
+    /// [18] 联调测试：仅测外设联动（跳过机械臂物理运动，极速测试大屏与条屏）
+    /// </summary>
+    private static async Task TestExecuteLinksOnlyAsync()
+    {
+        Console.WriteLine("\n[18] 联调测试：仅测外设联动 ExecuteLinksOnlyAsync");
+
+        int playerPort = GetFreePort();
+        int screenPort = GetFreePort();
+
+        using var udpPlayer = new UdpClient(playerPort);
+        using var udpScreen = new UdpClient(screenPort);
+
+        var log = new LogService();
+        var dispatcher = new CommandDispatcher(log);
+        var manager = new ArmConnectionManager(log);
+        var executor = new ActionExecutor(log, manager, dispatcher);
+
+        var action = new ActionConfig
+        {
+            Name = "亚洲测试动作",
+            ArmMoveDurationMs = 5000 // 机械臂长延时，但仅测联动时不应等待这个 5000ms
+        };
+
+        // 联动 1：机械臂大屏
+        action.LinkedCommands.Add(new DeviceLinkCommand
+        {
+            Name = "机械臂大屏-亚洲",
+            DeviceCategory = "播放屏",
+            TargetIp = "127.0.0.1",
+            TargetPort = playerPort,
+            Transport = SyncedTransport.Udp,
+            DataFormat = SyncedDataFormat.Utf8String,
+            Payload = "CMD_ASIA",
+            Timing = LinkTriggerTiming.WithArmStart
+        });
+
+        // 联动 2：LED小条屏
+        action.LinkedCommands.Add(new DeviceLinkCommand
+        {
+            Name = "LED条屏-亚洲",
+            DeviceCategory = "条屏",
+            TargetIp = "127.0.0.1",
+            TargetPort = screenPort,
+            Transport = SyncedTransport.Udp,
+            DataFormat = SyncedDataFormat.Utf8String,
+            Payload = "CONTINENT ASIA",
+            Timing = LinkTriggerTiming.AfterArmComplete
+        });
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await executor.ExecuteLinksOnlyAsync(action);
+        sw.Stop();
+
+        Assert(sw.ElapsedMilliseconds < 1500, $"仅测外设联动跳过机械臂 5000ms 延时 (耗时 {sw.ElapsedMilliseconds}ms)");
+
+        // 接收大屏
+        var rPlayer = await udpPlayer.ReceiveAsync();
+        var sPlayer = Encoding.UTF8.GetString(rPlayer.Buffer);
+        Assert(sPlayer == "CMD_ASIA", $"大屏成功收到联动指令 ({sPlayer})");
+
+        // 接收条屏
+        var rScreen = await udpScreen.ReceiveAsync();
+        var sScreen = Encoding.UTF8.GetString(rScreen.Buffer);
+        Assert(sScreen == "CONTINENT ASIA", $"条屏成功收到联动指令 ({sScreen})");
+    }
+
+    private static void TestStepTemplatePreservation()
+    {
+        Console.WriteLine("\n[19] ArmStepRowViewModel 模板选择与保存防抹除机制");
+
+        var brand = new ArmBrand
+        {
+            Id = "hc-qc-rx",
+            Name = "HC-QC-RX 系列",
+            Commands = new ObservableCollection<ArmCommandTemplate>
+            {
+                new ArmCommandTemplate { Id = "stop", Name = "停止机械臂" },
+                new ArmCommandTemplate { Id = "video-1", Name = "播放视频 1" },
+                new ArmCommandTemplate { Id = "video-2", Name = "播放视频 2" }
+            }
+        };
+
+        var step = new ArmCommandStep
+        {
+            Name = "第 1 步",
+            TemplateId = "video-1"
+        };
+
+        var svm = new ArmGateway.ViewModels.ArmStepRowViewModel(step);
+        svm.OnBrandChanged(brand);
+
+        Assert(svm.CurrentTemplate?.Id == "video-1", "初始化成功匹配到模板 video-1");
+        Assert(step.TemplateId == "video-1", "Step 内部 TemplateId 保持 video-1");
+
+        // 模拟 1：WPF ComboBox 在 ItemsSource 清空或卸载时将 SelectedItem 置为 null
+        svm.CurrentTemplate = null;
+        Assert(step.TemplateId == "video-1", "WPF ComboBox 意外触发 SelectedItem=null 时，TemplateId 未被抹除！");
+
+        // 模拟 2：品牌切换或重新解析
+        svm.OnBrandChanged(brand);
+        Assert(svm.CurrentTemplate?.Id == "video-1", "重新加载品牌时，CurrentTemplate 成功还原为 video-1");
+
+        // 模拟 3：当 brand 暂时为 null（例如加载顺序或未找到机械臂时）
+        svm.OnBrandChanged(null);
+        Assert(step.TemplateId == "video-1", "Brand 暂时为 null 时，TemplateId 未被抹除！");
+
+        // 模拟 4：用户真正显式切换模板到 video-2
+        svm.CurrentTemplate = brand.Commands[2];
+        Assert(step.TemplateId == "video-2", "用户显式选择新模板 video-2，TemplateId 正常更新");
+        Assert(svm.CurrentTemplate?.Id == "video-2", "CurrentTemplate 更新为 video-2");
+
+        // 模拟 5：切换模板后再被 WPF 置 null
+        svm.CurrentTemplate = null;
+        Assert(step.TemplateId == "video-2", "再次被 WPF 置 null 时，新选中的 TemplateId video-2 依然完整保留！");
+    }
+
+    private static async Task TestIdleStandbyAndCruiseExclusion()
+    {
+        Console.WriteLine("\n[20] IdleStandbyService 空闲超时自动待机与巡航互斥");
+
+        using var udpPlayer = new UdpClient(0);
+        int playerPort = ((IPEndPoint)udpPlayer.Client.LocalEndPoint!).Port;
+
+        var log = new LogService();
+        var cfg = new AppConfig
+        {
+            Settings = new AppSettings
+            {
+                AutoStandbyEnabled = true,
+                AutoStandbyTimeoutSeconds = 3,
+                StandbyActionId = "act_standby"
+            }
+        };
+
+        var actStandby = new ActionConfig { Id = "act_standby", Name = "返回待机", ArmMoveDurationMs = 0 };
+        actStandby.LinkedCommands.Add(new DeviceLinkCommand
+        {
+            Name = "播放屏待机",
+            DeviceCategory = "播放屏",
+            TargetIp = "127.0.0.1",
+            TargetPort = playerPort,
+            Transport = SyncedTransport.Udp,
+            DataFormat = SyncedDataFormat.Utf8String,
+            Payload = "CMD_STANDBY",
+            Timing = LinkTriggerTiming.WithArmStart
+        });
+
+        var actAsia = new ActionConfig { Id = "act_asia", Name = "亚洲", ArmMoveDurationMs = 0 };
+        var actCruiseOn = new ActionConfig { Id = "act_cruise_on", Name = "开启巡航", ArmMoveDurationMs = 0 };
+        actCruiseOn.LinkedCommands.Add(new DeviceLinkCommand
+        {
+            Name = "播放屏开启巡航",
+            DeviceCategory = "播放屏",
+            TargetIp = "127.0.0.1",
+            TargetPort = playerPort,
+            Transport = SyncedTransport.Udp,
+            DataFormat = SyncedDataFormat.Utf8String,
+            Payload = "CMD_CRUISE_ON",
+            Timing = LinkTriggerTiming.WithArmStart
+        });
+
+        cfg.Actions.Add(actStandby);
+        cfg.Actions.Add(actAsia);
+        cfg.Actions.Add(actCruiseOn);
+
+        var lib = new ArmLibrary();
+        var armManager = new ArmConnectionManager(log, () => lib);
+        var dispatcher = new CommandDispatcher(log);
+        var executor = new ActionExecutor(log, armManager, dispatcher, () => lib);
+        using var idleStandby = new IdleStandbyService(cfg, executor, log);
+        executor.ActionExecuted += a => idleStandby.OnActionExecuted(a);
+
+        // 1. 初始状态：已在待机，不触发倒计时
+        Assert(idleStandby.IsInStandby && !idleStandby.IsCruiseMode, "初始状态处于已待机且非巡航");
+        await idleStandby.TickAsync();
+        Assert(idleStandby.RemainingSeconds == 0, "已待机状态下 Tick 不产生倒计时");
+
+        // 2. 执行亚洲动作：开始 3s 倒计时
+        await executor.ExecuteAsync(actAsia);
+        Assert(!idleStandby.IsInStandby && idleStandby.RemainingSeconds == 3, "执行[亚洲]后启动 3s 待机倒计时");
+
+        // 3. 进入巡航模式：关闭/暂停待机倒计时
+        await executor.ExecuteAsync(actCruiseOn);
+        var rCruise = await udpPlayer.ReceiveAsync();
+        Assert(Encoding.UTF8.GetString(rCruise.Buffer) == "CMD_CRUISE_ON", "发送巡航指令 CMD_CRUISE_ON");
+        Assert(idleStandby.IsCruiseMode && idleStandby.RemainingSeconds == 0, "进入巡航模式后自动关闭/清零待机倒计时");
+
+        // 即使经过多次 Tick，巡航期间绝不触发待机
+        for (int i = 0; i < 5; i++) await idleStandby.TickAsync();
+        Assert(idleStandby.IsCruiseMode && !idleStandby.IsInStandby, "巡航期间多次 Tick 均不会误触发待机");
+
+        // 4. 收到外部指令[亚洲]打断巡航：退出巡航并重新开始 3s 待机倒计时
+        await executor.ExecuteAsync(actAsia);
+        Assert(!idleStandby.IsCruiseMode && idleStandby.RemainingSeconds == 3, "收到[亚洲]打断巡航，重启 3s 返回待机倒计时");
+
+        // 5. 推进 3 次 Tick：超时自动执行返回待机
+        await idleStandby.TickAsync(); // 2s
+        Assert(idleStandby.RemainingSeconds == 2, "Tick 1 -> 剩余 2s");
+        await idleStandby.TickAsync(); // 1s
+        Assert(idleStandby.RemainingSeconds == 1, "Tick 2 -> 剩余 1s");
+        await idleStandby.TickAsync(); // 0s -> 触发待机
+        var rStandby = await udpPlayer.ReceiveAsync();
+        Assert(Encoding.UTF8.GetString(rStandby.Buffer) == "CMD_STANDBY", "超时后自动触发待机动作并发送 CMD_STANDBY");
+        Assert(idleStandby.IsInStandby && idleStandby.RemainingSeconds == 0, "自动待机完成后状态复位为已待机");
+    }
+
+    private static async Task TestMotionLockDropAndDoneUnlock()
+    {
+        Console.WriteLine("\n[21] ActionExecutor 运动互斥丢弃锁与 MOTION_DONE 闭环解锁");
+
+        using var udpPlayer = new UdpClient(0);
+        int playerPort = ((IPEndPoint)udpPlayer.Client.LocalEndPoint!).Port;
+
+        var log = new LogService();
+        var settings = new AppSettings
+        {
+            MotionLockEnabled = true,
+            MotionLockTimeoutSeconds = 10,
+            MotionDoneTriggerKey = "MOTION_DONE"
+        };
+
+        var actAsia = new ActionConfig { Id = "act_asia", Name = "亚洲", ArmMoveDurationMs = 0 };
+        actAsia.LinkedCommands.Add(new DeviceLinkCommand
+        {
+            Name = "播放屏-亚洲",
+            DeviceCategory = "播放屏",
+            TargetIp = "127.0.0.1",
+            TargetPort = playerPort,
+            Transport = SyncedTransport.Udp,
+            DataFormat = SyncedDataFormat.Utf8String,
+            Payload = "CMD_ASIA",
+            Timing = LinkTriggerTiming.WithArmStart
+        });
+
+        var actEurope = new ActionConfig { Id = "act_europe", Name = "欧洲", ArmMoveDurationMs = 0 };
+        actEurope.LinkedCommands.Add(new DeviceLinkCommand
+        {
+            Name = "播放屏-欧洲",
+            DeviceCategory = "播放屏",
+            TargetIp = "127.0.0.1",
+            TargetPort = playerPort,
+            Transport = SyncedTransport.Udp,
+            DataFormat = SyncedDataFormat.Utf8String,
+            Payload = "CMD_EUROPE",
+            Timing = LinkTriggerTiming.WithArmStart
+        });
+
+        var lib = new ArmLibrary();
+        var armManager = new ArmConnectionManager(log, () => lib);
+        var dispatcher = new CommandDispatcher(log);
+        var executor = new ActionExecutor(log, armManager, dispatcher, () => lib, settings);
+
+        // 1. 启动亚洲动作（等待 MOTION_DONE 期间保持锁定）
+        var asiaTask = executor.ExecuteAsync(actAsia);
+        var r1 = await udpPlayer.ReceiveAsync();
+        Assert(Encoding.UTF8.GetString(r1.Buffer) == "CMD_ASIA", "收到第 1 条指令 CMD_ASIA");
+        Assert(executor.IsExecuting, "运动期间 ActionExecutor 处于锁定状态");
+
+        // 2. 运动期间并发发送欧洲动作 -> 必须直接丢弃
+        await executor.ExecuteAsync(actEurope);
+        await executor.ExecuteAsync(actEurope);
+        await Task.Delay(50);
+        Assert(udpPlayer.Available == 0, "运动期间发来的新指令被直接丢弃，播放屏未收到干扰报文");
+
+        // 3. 模拟 ArmPlayer 到达后回发 MOTION_DONE -> 立即解锁
+        executor.NotifyExternalMotionDone();
+        await asiaTask;
+        Assert(!executor.IsExecuting, "收到 MOTION_DONE 后立即解除互斥锁");
+
+        // 4. 解锁后再次发送欧洲动作 -> 正常执行
+        var europeTask = executor.ExecuteAsync(actEurope);
+        var r2 = await udpPlayer.ReceiveAsync();
+        Assert(Encoding.UTF8.GetString(r2.Buffer) == "CMD_EUROPE", "解锁后新指令 CMD_EUROPE 正常发送");
+        executor.NotifyExternalMotionDone();
+        await europeTask;
+
+        // 5. 兜底超时测试（未收到 MOTION_DONE 时在超时后自动解锁）
+        settings.MotionLockTimeoutSeconds = 1;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await executor.ExecuteAsync(actAsia);
+        sw.Stop();
+        _ = await udpPlayer.ReceiveAsync();
+        Assert(!executor.IsExecuting && sw.ElapsedMilliseconds >= 800, $"兜底超时自动解锁生效 (耗时 {sw.ElapsedMilliseconds}ms)");
+    }
+
+    private static async Task TestExitLightOffConfigAndSend()
+    {
+        Console.WriteLine("\n[22] 软件退出发送沙盘关灯指令 (AppSettings 往返 + Hex UDP 发送)");
+
+        using var udpPlc = new UdpClient(0);
+        int plcPort = ((IPEndPoint)udpPlc.Client.LocalEndPoint!).Port;
+
+        var settings = new AppSettings
+        {
+            ExitLightOffEnabled = true,
+            ExitLightOffCommand = new DeviceLinkCommand
+            {
+                Name = "退出关灯",
+                DeviceCategory = "沙盘PLC",
+                Transport = SyncedTransport.Udp,
+                TargetIp = "127.0.0.1",
+                TargetPort = plcPort,
+                DataFormat = SyncedDataFormat.Hex,
+                Payload = "01 05 00 00 00 00"
+            }
+        };
+
+        var json = JsonConvert.SerializeObject(settings);
+        var back = JsonConvert.DeserializeObject<AppSettings>(json);
+        Assert(back != null && back.ExitLightOffEnabled, "ExitLightOffEnabled JSON 往返保留");
+        Assert(back?.ExitLightOffCommand.TargetPort == plcPort && back.ExitLightOffCommand.DataFormat == SyncedDataFormat.Hex, "ExitLightOffCommand 端口与 Hex 格式保留");
+
+        var log = new LogService();
+        var dispatcher = new CommandDispatcher(log);
+        bool ok = await dispatcher.SendAsync(back!.ExitLightOffCommand);
+        Assert(ok, "退出关灯指令发送成功");
+
+        var recv = await udpPlc.ReceiveAsync();
+        var hex = BitConverter.ToString(recv.Buffer).Replace("-", " ");
+        Assert(hex == "01 05 00 00 00 00", $"沙盘PLC收到准确关灯 Hex 报文 ({hex})");
     }
 }

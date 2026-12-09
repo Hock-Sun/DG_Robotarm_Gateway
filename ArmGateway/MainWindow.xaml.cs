@@ -81,6 +81,9 @@ namespace ArmGateway
                 return;
             }
 
+            // 软件真正退出前发送沙盘灯光全关指令
+            _viewModel.SendExitLightOffBlocking();
+
             _viewModel.Dispose();
             base.OnClosing(e);
         }

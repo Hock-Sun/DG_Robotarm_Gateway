@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using ArmGateway.Models;
 using ArmGateway.Services;
 
@@ -11,8 +12,11 @@ namespace ArmGateway.ViewModels
         private readonly AppConfig _config;
         private readonly StartupService _startup;
         private readonly LogService _log;
+        private readonly CommandDispatcher? _dispatcher;
 
         public AppSettings Settings => _config.Settings;
+
+        public ObservableCollection<ActionConfig> AvailableActions => _config.Actions;
 
         public bool AutoStart
         {
@@ -38,6 +42,69 @@ namespace ArmGateway.ViewModels
             }
         }
 
+        public bool AutoStandbyEnabled
+        {
+            get => _config.Settings.AutoStandbyEnabled;
+            set
+            {
+                if (_config.Settings.AutoStandbyEnabled == value) return;
+                _config.Settings.AutoStandbyEnabled = value;
+                OnPropertyChanged();
+                SaveRequested?.Invoke();
+            }
+        }
+
+        public int AutoStandbyTimeoutSeconds
+        {
+            get => _config.Settings.AutoStandbyTimeoutSeconds;
+            set
+            {
+                int normalized = value < 1 ? 1 : value;
+                if (_config.Settings.AutoStandbyTimeoutSeconds == normalized) return;
+                _config.Settings.AutoStandbyTimeoutSeconds = normalized;
+                OnPropertyChanged();
+                SaveRequested?.Invoke();
+            }
+        }
+
+        public string StandbyActionId
+        {
+            get => _config.Settings.StandbyActionId;
+            set
+            {
+                var normalized = value ?? string.Empty;
+                if (_config.Settings.StandbyActionId == normalized) return;
+                _config.Settings.StandbyActionId = normalized;
+                OnPropertyChanged();
+                SaveRequested?.Invoke();
+            }
+        }
+
+        public bool MotionLockEnabled
+        {
+            get => _config.Settings.MotionLockEnabled;
+            set
+            {
+                if (_config.Settings.MotionLockEnabled == value) return;
+                _config.Settings.MotionLockEnabled = value;
+                OnPropertyChanged();
+                SaveRequested?.Invoke();
+            }
+        }
+
+        public int MotionLockTimeoutSeconds
+        {
+            get => _config.Settings.MotionLockTimeoutSeconds;
+            set
+            {
+                int normalized = value < 1 ? 1 : value;
+                if (_config.Settings.MotionLockTimeoutSeconds == normalized) return;
+                _config.Settings.MotionLockTimeoutSeconds = normalized;
+                OnPropertyChanged();
+                SaveRequested?.Invoke();
+            }
+        }
+
         private bool _isStartupRegistered;
         public bool IsStartupRegistered
         {
@@ -55,12 +122,47 @@ namespace ArmGateway.ViewModels
 
         public string ExePath { get; } = System.Environment.ProcessPath ?? "(未知)";
 
-        public SettingsViewModel(AppConfig config, StartupService startup, LogService log)
+        public SettingsViewModel(AppConfig config, StartupService startup, LogService log, CommandDispatcher? dispatcher = null)
         {
             _config = config;
             _startup = startup;
             _log = log;
+            _dispatcher = dispatcher;
+            _config.Settings.ExitLightOffCommand ??= new DeviceLinkCommand
+            {
+                Name = "软件退出-沙盘灯光全关",
+                DeviceCategory = "沙盘PLC",
+                Transport = SyncedTransport.Udp,
+                TargetIp = "127.0.0.1",
+                TargetPort = 9002,
+                DataFormat = SyncedDataFormat.Hex,
+                Payload = "01 05 00 00 00 00"
+            };
+            _config.Settings.ExitLightOffCommand.PropertyChanged += (_, _) => SaveRequested?.Invoke();
+            TestExitLightOffCommand = new RelayCommand(async _ => await TestExitLightOffAsync());
             IsStartupRegistered = _startup.IsRegistered();
+        }
+
+        public bool ExitLightOffEnabled
+        {
+            get => _config.Settings.ExitLightOffEnabled;
+            set
+            {
+                if (_config.Settings.ExitLightOffEnabled == value) return;
+                _config.Settings.ExitLightOffEnabled = value;
+                OnPropertyChanged();
+                SaveRequested?.Invoke();
+            }
+        }
+
+        public DeviceLinkCommand ExitLightOffCommand => _config.Settings.ExitLightOffCommand;
+
+        public RelayCommand TestExitLightOffCommand { get; }
+
+        private async System.Threading.Tasks.Task TestExitLightOffAsync()
+        {
+            if (_dispatcher == null) return;
+            await _dispatcher.SendAsync(ExitLightOffCommand);
         }
 
         /// <summary>

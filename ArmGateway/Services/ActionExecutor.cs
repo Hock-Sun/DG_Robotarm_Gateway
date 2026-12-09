@@ -25,19 +25,70 @@ namespace ArmGateway.Services
         private readonly ArmConnectionManager _arms;
         private readonly CommandDispatcher _dispatcher;
         private readonly Func<ArmLibrary>? _libraryAccessor;
+        private readonly AppSettings? _settings;
 
-        public ActionExecutor(LogService log, ArmConnectionManager arms, CommandDispatcher dispatcher, Func<ArmLibrary>? libraryAccessor = null)
+        private int _isBusy;
+        private string _currentActionName = string.Empty;
+        private TaskCompletionSource<bool>? _motionDoneTcs;
+
+        /// <summary>当前是否有动作（含机械臂与 ArmPlayer 运动）正在执行中</summary>
+        public bool IsExecuting => Volatile.Read(ref _isBusy) == 1;
+
+        /// <summary>当前正在执行的动作名称</summary>
+        public string CurrentActionName => _currentActionName;
+
+        /// <summary>执行互斥锁状态变化时触发</summary>
+        public event Action? BusyStateChanged;
+
+        /// <summary>任意动作开始执行时触发（用于空闲待机计时器与巡航状态追踪）</summary>
+        public event Action<ActionConfig>? ActionExecuted;
+
+        public ActionExecutor(LogService log, ArmConnectionManager arms, CommandDispatcher dispatcher, Func<ArmLibrary>? libraryAccessor = null, AppSettings? settings = null)
         {
             _log = log;
             _arms = arms;
             _dispatcher = dispatcher;
             _libraryAccessor = libraryAccessor;
+            _settings = settings;
+        }
+
+        /// <summary>
+        /// 外部（如 ArmPlayer 到位后回发 MOTION_DONE）通知运动已完成，立即解除运动互斥锁
+        /// </summary>
+        public void NotifyExternalMotionDone()
+        {
+            var tcs = _motionDoneTcs;
+            if (tcs != null && tcs.TrySetResult(true))
+            {
+                _log.Success("[运动锁] 收到 ArmPlayer 到位完成回执，立即解除互斥锁");
+            }
         }
 
         public async Task ExecuteAsync(ActionConfig action, CancellationToken ct = default)
         {
             if (action == null) return;
-            _log.Info($"═══ 执行动作 [{action.Name}] ═══");
+
+            bool lockEnabled = _settings?.MotionLockEnabled ?? true;
+            if (lockEnabled)
+            {
+                if (Interlocked.CompareExchange(ref _isBusy, 1, 0) != 0)
+                {
+                    _log.Warn($"[动作互斥] 当前正在执行 [{_currentActionName}]（运动中），已丢弃新指令 [{action.Name}]");
+                    return;
+                }
+            }
+            else
+            {
+                Interlocked.Exchange(ref _isBusy, 1);
+            }
+
+            _currentActionName = action.Name;
+            BusyStateChanged?.Invoke();
+
+            try
+            {
+                ActionExecuted?.Invoke(action);
+                _log.Info($"═══ 执行动作 [{action.Name}] ═══");
 
             var arm = _arms.GetById(action.ArmId);
             if (arm != null && arm.Config.IsWarmingUp)
@@ -68,6 +119,14 @@ namespace ArmGateway.Services
 
             var startTasks = new List<Task>();
             var cancelLinksCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+            bool waitForArmPlayerDone = lockEnabled && HasArmPlayerMotionCommand(allLinks);
+            TaskCompletionSource<bool>? motionDoneTcs = null;
+            if (waitForArmPlayerDone)
+            {
+                motionDoneTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _motionDoneTcs = motionDoneTcs;
+            }
 
             // 1) 启动"伴随机械臂开始 / 自定义延时"的外设联动任务
             var withStartLinks = allLinks.Where(l => l.Timing == LinkTriggerTiming.WithArmStart || l.Timing == LinkTriggerTiming.CustomDelay).ToList();
@@ -143,15 +202,54 @@ namespace ArmGateway.Services
                 }
             }
 
-            // 5) 等待伴随启动任务结束
-            if (startTasks.Count > 0)
-            {
-                try { await Task.WhenAll(startTasks).ConfigureAwait(false); }
-                catch (OperationCanceledException) { }
-                catch (Exception ex) { _log.Warn($"[外设联动] 执行异常：{ex.Message}"); }
-            }
+                // 5) 等待伴随启动任务结束
+                if (startTasks.Count > 0)
+                {
+                    try { await Task.WhenAll(startTasks).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex) { _log.Warn($"[外设联动] 执行异常：{ex.Message}"); }
+                }
 
-            _log.Success($"═══ 动作 [{action.Name}] 全部执行完毕 ═══");
+                // 6) 若本次动作联动了 ArmPlayer 运动，等待 ArmPlayer 回发 MOTION_DONE（带超时兜底防止死锁）
+                if (waitForArmPlayerDone && motionDoneTcs != null && !motionDoneTcs.Task.IsCompleted)
+                {
+                    int timeoutSec = Math.Max(1, _settings?.MotionLockTimeoutSeconds ?? 15);
+                    _log.Info($"[运动锁] 机械臂部分已完成，等待 ArmPlayer 到位回执 (兜底超时 {timeoutSec}s)...");
+                    var completed = await Task.WhenAny(motionDoneTcs.Task, Task.Delay(TimeSpan.FromSeconds(timeoutSec), ct)).ConfigureAwait(false);
+                    if (completed != motionDoneTcs.Task && !ct.IsCancellationRequested)
+                    {
+                        _log.Warn($"[运动锁] 等待 ArmPlayer 到位回执超时 ({timeoutSec}s)，自动兜底解除互斥锁");
+                    }
+                }
+
+                _log.Success($"═══ 动作 [{action.Name}] 全部执行完毕 ═══");
+            }
+            finally
+            {
+                _motionDoneTcs = null;
+                _currentActionName = string.Empty;
+                Interlocked.Exchange(ref _isBusy, 0);
+                BusyStateChanged?.Invoke();
+            }
+        }
+
+        private static bool HasArmPlayerMotionCommand(List<DeviceLinkCommand> links)
+        {
+            foreach (var link in links)
+            {
+                bool isPlayerTarget = string.Equals(link.DeviceCategory, "播放屏", StringComparison.OrdinalIgnoreCase)
+                                   || link.TargetPort == 9001;
+                if (!isPlayerTarget) continue;
+
+                var payload = link.Payload?.Trim() ?? string.Empty;
+                if (string.Equals(payload, "CMD_CRUISE_ON", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(payload, "CMD_CRUISE_OFF", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                return true;
+            }
+            return false;
         }
 
         // ─────────────── 单步机械臂执行 ───────────────
@@ -212,9 +310,11 @@ namespace ArmGateway.Services
             var (ok, _) = await arm.SendAndWaitAsync(payload, rendered.WaitReplyMs, rendered.ExpectReplyPattern, ct).ConfigureAwait(false);
             if (!ok)
             {
-                _log.Warn($"[{arm.Name}] 第 {stepIndex} 步未收到匹配回复");
+                _log.Warn($"[{arm.Name}] 第 {stepIndex} 步未收到匹配回复（继续执行后续恢复指令）");
             }
-            else if (rendered.FollowUp != null && rendered.FollowUp.DelayMs >= 0)
+
+            // 无论首帧是否收到匹配回包，只要配置了 FollowUp 恢复指令，都必须延时并发送恢复位，确保线圈不会长久锁定在 ON
+            if (rendered.FollowUp != null && rendered.FollowUp.DelayMs >= 0)
             {
                 if (rendered.FollowUp.DelayMs > 0)
                 {
@@ -227,7 +327,7 @@ namespace ArmGateway.Services
                 {
                     var fuEncoder = ProtocolEncoderFactory.Create(rendered.FollowUp.ProtocolKind);
                     var fuBytes = fuEncoder.Encode(rendered.FollowUp.RenderedPayload);
-                    _log.Info($"[{arm.Name}] 第 {stepIndex} 步后续 → {rendered.FollowUp.ProtocolKind} | {rendered.FollowUp.RenderedPayload}");
+                    _log.Info($"[{arm.Name}] 第 {stepIndex} 步后续恢复 → {rendered.FollowUp.ProtocolKind} | {rendered.FollowUp.RenderedPayload}");
                     await arm.SendAndWaitAsync(fuBytes, 1000, null, ct).ConfigureAwait(false);
                 }
                 catch (Exception ex)
@@ -313,7 +413,59 @@ namespace ArmGateway.Services
 
         // ─────────────── 外设联动执行 ───────────────
 
-        private async Task ExecuteDeviceLinkAsync(DeviceLinkCommand link, IList<ArmCommandStep> armSteps, CancellationToken ct)
+        /// <summary>
+        /// 仅测试执行指定动作的所有联动外设（跳过机械臂物理运动，快速验证大屏/条屏/PLC通信）
+        /// </summary>
+        public async Task ExecuteLinksOnlyAsync(ActionConfig action, CancellationToken ct = default)
+        {
+            if (action == null) return;
+            _log.Info($"═══ [仅测试外设联动] 动作 [{action.Name}] ═══");
+
+            var allLinks = new List<DeviceLinkCommand>(action.LinkedCommands);
+            if (action.VideoCommand != null && allLinks.All(l => l.Name != action.VideoCommand.Name))
+            {
+                allLinks.Insert(0, new DeviceLinkCommand
+                {
+                    Name = action.VideoCommand.Name,
+                    DeviceCategory = "播放端",
+                    Transport = action.VideoCommand.Transport,
+                    TargetIp = action.VideoCommand.TargetIp,
+                    TargetPort = action.VideoCommand.TargetPort,
+                    DataFormat = action.VideoCommand.DataFormat,
+                    Payload = action.VideoCommand.Payload,
+                    Timing = LinkTriggerTiming.WithArmStart,
+                    DelayMs = action.VideoCommand.DelayBeforeMs,
+                    DelayAfterMs = action.VideoCommand.DelayAfterMs,
+                    CloseAfterSend = action.VideoCommand.CloseAfterSend,
+                    TcpConnectTimeoutMs = action.VideoCommand.TcpConnectTimeoutMs
+                });
+            }
+
+            if (allLinks.Count == 0)
+            {
+                _log.Warn($"动作 [{action.Name}] 未配置任何外设联动指令");
+                return;
+            }
+
+            var tasks = new List<Task>();
+            foreach (var link in allLinks)
+            {
+                tasks.Add(Task.Run(() => ExecuteDeviceLinkAsync(link, action.ArmSteps, ct), ct));
+            }
+
+            try
+            {
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+                _log.Success($"═══ [仅测试外设联动] 动作 [{action.Name}] 的 {allLinks.Count} 个外设指令已全部发送 ═══");
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                _log.Error($"[仅测试外设联动] 动作 [{action.Name}] 出现异常：{ex.Message}");
+            }
+        }
+
+        public async Task ExecuteDeviceLinkAsync(DeviceLinkCommand link, IList<ArmCommandStep> armSteps, CancellationToken ct)
         {
             try
             {

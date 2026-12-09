@@ -91,24 +91,43 @@ namespace ArmGateway.ViewModels
                 Selected = Actions[0];
         }
 
+        private string? _currentLoadedBrandId;
+
         public void RebuildForCurrentArm()
         {
-            BrandTemplates.Clear();
-            if (_selected == null) return;
+            if (_selected == null)
+            {
+                BrandTemplates.Clear();
+                _currentLoadedBrandId = null;
+                return;
+            }
+
             var brand = GetBrandForSelected();
-            if (brand == null) return;
-            foreach (var tpl in brand.Commands) BrandTemplates.Add(tpl);
+            var brandId = brand?.Id;
+
+            // 仅在品牌确实变更时才清空重建 BrandTemplates，避免引起 UI ComboBox 选区重置震荡
+            if (_currentLoadedBrandId != brandId || BrandTemplates.Count == 0)
+            {
+                BrandTemplates.Clear();
+                if (brand != null)
+                {
+                    foreach (var tpl in brand.Commands) BrandTemplates.Add(tpl);
+                }
+                _currentLoadedBrandId = brandId;
+            }
+
             foreach (var svm in StepViewModels) svm.OnBrandChanged(brand);
         }
 
-        private void RebuildStepViewModels()
+        public void RebuildStepViewModels()
         {
             StepViewModels.Clear();
             if (_selected == null) return;
+            var brand = GetBrandForSelected();
             for (int i = 0; i < _selected.ArmSteps.Count; i++)
             {
                 var svm = new ArmStepRowViewModel(_selected.ArmSteps[i]) { Index = i };
-                svm.OnBrandChanged(GetBrandForSelected());
+                svm.OnBrandChanged(brand);
                 StepViewModels.Add(svm);
             }
         }

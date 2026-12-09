@@ -31,8 +31,23 @@ namespace ArmGateway.ViewModels
             get => _currentTemplate;
             set
             {
-                var newId = value?.Id ?? string.Empty;
-                if (_currentTemplate?.Id == newId) return;
+                // WPF ComboBox 在 ItemsSource 清空、重构或控件卸载时会自动将 SelectedItem 置为 null。
+                // 绝不能在非用户显式操作时将已保存的 _step.TemplateId 抹除！
+                if (value == null)
+                {
+                    if (string.IsNullOrEmpty(_step.TemplateId))
+                    {
+                        _currentTemplate = null;
+                        RebuildParameterRows();
+                        OnPropertyChanged();
+                        OnPropertyChanged(nameof(HasTemplate));
+                    }
+                    return;
+                }
+
+                var newId = value.Id ?? string.Empty;
+                if (_currentTemplate?.Id == newId && _step.TemplateId == newId) return;
+
                 _currentTemplate = value;
                 _step.TemplateId = newId;
                 RebuildParameterRows();
@@ -55,14 +70,13 @@ namespace ArmGateway.ViewModels
         public void OnBrandChanged(ArmBrand? brand)
         {
             _currentBrand = brand;
-            if (brand == null || string.IsNullOrEmpty(_step.TemplateId))
+            if (brand != null && !string.IsNullOrEmpty(_step.TemplateId))
             {
-                _currentTemplate = null;
-                _step.TemplateId = string.Empty;
+                _currentTemplate = brand.Commands.FirstOrDefault(c => c.Id == _step.TemplateId);
             }
             else
             {
-                _currentTemplate = brand.Commands.FirstOrDefault(c => c.Id == _step.TemplateId);
+                _currentTemplate = null;
             }
             RebuildParameterRows();
             OnPropertyChanged(nameof(CurrentTemplate));
