@@ -247,6 +247,10 @@
                                         VerticalAlignment="Bottom" Height="28" Padding="12,0"
                                         Background="#1F6FEB" Foreground="White" BorderThickness="0" FontSize="12" Cursor="Hand" />
                             </Grid>
+
+                            <TextBlock Text="{Binding ExitLightOffTestStatus}"
+                                       Foreground="{Binding ExitLightOffTestStatusColor}"
+                                       FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
 

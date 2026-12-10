@@ -159,10 +159,66 @@ namespace ArmGateway.ViewModels
 
         public RelayCommand TestExitLightOffCommand { get; }
 
+        private string _exitLightOffTestStatus = string.Empty;
+        public string ExitLightOffTestStatus
+        {
+            get => _exitLightOffTestStatus;
+            set => SetProperty(ref _exitLightOffTestStatus, value);
+        }
+
+        private string _exitLightOffTestStatusColor = "#8B949E";
+        public string ExitLightOffTestStatusColor
+        {
+            get => _exitLightOffTestStatusColor;
+            set => SetProperty(ref _exitLightOffTestStatusColor, value);
+        }
+
         private async System.Threading.Tasks.Task TestExitLightOffAsync()
         {
-            if (_dispatcher == null) return;
-            await _dispatcher.SendAsync(ExitLightOffCommand);
+            if (_dispatcher == null)
+            {
+                ExitLightOffTestStatusColor = "#F85149";
+                ExitLightOffTestStatus = "❌ 发送器未初始化";
+                return;
+            }
+
+            var cmd = ExitLightOffCommand;
+            string ip = cmd.TargetIp?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(ip) || cmd.TargetPort < 1 || cmd.TargetPort > 65535)
+            {
+                ExitLightOffTestStatusColor = "#F85149";
+                ExitLightOffTestStatus = "❌ 请填写有效的目标 IP 和端口 (1-65535)";
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(cmd.Payload))
+            {
+                ExitLightOffTestStatusColor = "#F85149";
+                ExitLightOffTestStatus = "❌ 报文内容不能为空";
+                return;
+            }
+
+            ExitLightOffTestStatusColor = "#58A6FF";
+            ExitLightOffTestStatus = $"⏳ 正在通过 {cmd.Transport} 发送到 {ip}:{cmd.TargetPort}...";
+            try
+            {
+                bool ok = await _dispatcher.SendAsync(cmd);
+                if (ok)
+                {
+                    ExitLightOffTestStatusColor = "#3FB950";
+                    ExitLightOffTestStatus = $"✅ 测试发送成功 ({cmd.Transport} → {ip}:{cmd.TargetPort})";
+                }
+                else
+                {
+                    ExitLightOffTestStatusColor = "#F85149";
+                    ExitLightOffTestStatus = $"❌ 发送失败，请到【日志】页查看详细原因";
+                }
+            }
+            catch (System.Exception ex)
+            {
+                ExitLightOffTestStatusColor = "#F85149";
+                ExitLightOffTestStatus = $"❌ 发送异常：{ex.Message}";
+            }
         }
 
         /// <summary>

@@ -38,15 +38,22 @@ namespace ArmGateway.Services
                     return false;
                 }
 
+                string targetIp = cmd.TargetIp?.Trim() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(targetIp) || cmd.TargetPort < 1 || cmd.TargetPort > 65535)
+                {
+                    _log.Error($"[联动] [{cmd.DeviceCategory}] {cmd.Name} 目标地址无效：{targetIp}:{cmd.TargetPort}");
+                    return false;
+                }
+
                 string preview = MakePreview(bytes, cmd.DataFormat);
 
                 if (cmd.Transport == SyncedTransport.Udp)
                 {
                     using var udp = new UdpClient();
                     udp.Client.SendTimeout = cmd.TcpConnectTimeoutMs;
-                    var ep = new IPEndPoint(IPAddress.Parse(cmd.TargetIp), cmd.TargetPort);
+                    var ep = new IPEndPoint(IPAddress.Parse(targetIp), cmd.TargetPort);
                     await udp.SendAsync(bytes, bytes.Length, ep).ConfigureAwait(false);
-                    _log.Success($"[UDP→{cmd.TargetIp}:{cmd.TargetPort}] [{cmd.DeviceCategory}] {cmd.Name} ({bytes.Length}B)：{preview}");
+                    _log.Success($"[UDP→{targetIp}:{cmd.TargetPort}] [{cmd.DeviceCategory}] {cmd.Name} ({bytes.Length}B)：{preview}");
                     return true;
                 }
                 else // Tcp
@@ -55,11 +62,11 @@ namespace ArmGateway.Services
                     using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     connectCts.CancelAfter(cmd.TcpConnectTimeoutMs);
 
-                    await tcp.ConnectAsync(cmd.TargetIp, cmd.TargetPort).WaitAsync(connectCts.Token).ConfigureAwait(false);
+                    await tcp.ConnectAsync(targetIp, cmd.TargetPort).WaitAsync(connectCts.Token).ConfigureAwait(false);
                     var stream = tcp.GetStream();
                     await stream.WriteAsync(bytes, ct).ConfigureAwait(false);
                     await stream.FlushAsync(ct).ConfigureAwait(false);
-                    _log.Success($"[TCP→{cmd.TargetIp}:{cmd.TargetPort}] [{cmd.DeviceCategory}] {cmd.Name} ({bytes.Length}B)：{preview}");
+                    _log.Success($"[TCP→{targetIp}:{cmd.TargetPort}] [{cmd.DeviceCategory}] {cmd.Name} ({bytes.Length}B)：{preview}");
 
                     if (!cmd.CloseAfterSend)
                     {
